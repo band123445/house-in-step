@@ -1,0 +1,213 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to House in Step",
+        "description": "Choose how to pair this Home Assistant with My Home. Device states are shared only after you approve the connection.",
+        "menu_options": {
+          "browser": "Sign in with your browser (recommended)",
+          "code": "Enter a pairing code from My Home"
+        }
+      },
+      "browser": {
+        "title": "Sign in with your browser",
+        "description": "Enter your House in Step address. Next you choose what House in Step may read. To let you review that choice, the list of those devices (their names and areas), the name of this Home Assistant location and its version are sent to House in Step before you approve; without your approval House in Step deletes them about a day after the request expires. Device states are shared only after you approve on the House in Step page that opens.",
+        "data": {
+          "server_url": "House in Step address"
+        },
+        "data_description": {
+          "server_url": "The address you use for House in Step, for example https://example.helpdraft.com."
+        }
+      },
+      "code": {
+        "title": "Connect to House in Step",
+        "description": "Open My Home in House in Step, go to Connection and create a one-time pairing code. Enter your House in Step address and that code here. Nothing is shared until you confirm on the next screens and again in My Home.",
+        "data": {
+          "server_url": "House in Step address",
+          "pairing_code": "One-time pairing code"
+        },
+        "data_description": {
+          "server_url": "The address you use for House in Step, for example https://example.helpdraft.com.",
+          "pairing_code": "26 characters, shown once in My Home. It expires after 10 minutes."
+        }
+      },
+      "reconfigure": {
+        "title": "Pair again",
+        "description": "Create a new pairing code for this home in My Home ({server}) and enter it here. A new local key is created; the previous one stops working.",
+        "data": {
+          "pairing_code": "One-time pairing code"
+        }
+      },
+      "scope": {
+        "title": "Choose what House in Step may read",
+        "description": "Pick the areas and kinds of devices House in Step may read. Locks, alarms, garage doors, gates, valves and sirens stay excluded unless you include them on purpose. House in Step reads only; it cannot change anything in Home Assistant. Up to {max} entities are shared, together with the names of their areas, floors and labels and the make and model of their devices. When you continue, the list of these entities is sent to House in Step for your approval; with browser sign-in it includes their names and areas.",
+        "data": {
+          "areas": "Areas",
+          "domains": "Kinds of devices",
+          "include_security": "Also choose security devices"
+        }
+      },
+      "security": {
+        "title": "Security devices",
+        "description": "Security devices control access to your home. Include a category only if you want House in Step to read it. House in Step never controls these devices in this version.",
+        "data": {
+          "security_categories": "Security categories to include",
+          "consent": "I understand that House in Step will be able to read the state of these devices"
+        }
+      },
+      "confirm": {
+        "title": "Confirm the connection",
+        "description": "House in Step at {server} answered:\n\n- Account: {account}\n- Brand: {brand}\n- Home: {home}\n- Entities to share (read-only): {count}\n- Examples: {preview}\n- Local key: {key}…\n\nThe private key stays in this Home Assistant. After you confirm here, also confirm sharing in My Home.",
+        "data": {
+          "consent": "Share the listed entities with House in Step, read-only"
+        }
+      },
+      "authorize": {
+        "title": "Approve in House in Step",
+        "description": "A House in Step page opens in a new window. Sign in and approve the connection there.\n\n- Code: **{code}**\n- Key: {fingerprint}\n- House in Step: {server}\n\nApprove only if the page shows the same code and key, and only if you started this here just now. This window continues by itself after you decide."
+      },
+      "browser_finish": {
+        "title": "Check before finishing",
+        "description": "House in Step approved this connection:\n\n- Account: {account}\n- Home: {home}\n- Entities shared read-only: {count} ({preview})\n- Local key: {fingerprint}\n\nFinish only if this is your House in Step account and home. If not, close this dialog: the connection is withdrawn and nothing is shared.",
+        "data": {
+          "consent": "This is my House in Step account and home"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter an https address without a path, for example https://example.helpdraft.com.",
+      "invalid_code": "The code must have 26 characters from My Home. Check for typos.",
+      "no_areas": "Choose at least one area.",
+      "security_ack_required": "Confirm that you understand what including security devices means.",
+      "consent_required": "Confirm to continue, or close this dialog to cancel.",
+      "cannot_connect": "House in Step could not be reached. Check the address and your internet connection.",
+      "invalid_or_used_code": "House in Step did not accept this code. Create a new code in My Home.",
+      "code_expired": "This code has expired. Create a new code in My Home.",
+      "code_needs_new": "This pairing cannot continue. Create a new code in My Home and start again.",
+      "rate_limited": "Too many attempts. Wait a few minutes and try again.",
+      "unsupported_entity": "House in Step cannot use one of the chosen entities yet.",
+      "too_many_entities": "More than {max} entities match. Choose fewer areas or kinds of devices.",
+      "no_entities": "No supported entities match this choice. Choose more areas or kinds of devices.",
+      "server_unavailable": "House in Step is temporarily unavailable. Try again later.",
+      "endpoint_unavailable": "This address does not accept Home Assistant connections. Check the House in Step address.",
+      "unknown": "Something went wrong. Nothing was shared. Try again.",
+      "browser_unavailable": "This House in Step address does not offer browser sign-in yet. Use “Enter a pairing code from My Home” instead.",
+      "ha_version_unsupported": "House in Step does not support this Home Assistant version yet.",
+      "browser_start_failed": "House in Step did not accept the sign-in request. Try again, or pair with a code from My Home."
+    },
+    "abort": {
+      "repaired": "Paired again. Confirm sharing in My Home to resume.",
+      "different_home": "This code belongs to a different home. Add it as a new House in Step entry instead.",
+      "browser_denied": "The connection was declined in House in Step. Nothing is shared.",
+      "browser_expired": "The approval was not completed in time. Start again to get a new code.",
+      "browser_failed": "The approval could not be completed. Nothing is shared. Start again, or pair with a code from My Home."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "What House in Step may read and do",
+        "description": "Paired entities: {paired}. With the current choice: {current} (maximum {max}). Removing paired entities pauses sharing until you pair again; adding entities needs a new pairing before they are shared.",
+        "data": {
+          "areas": "Areas",
+          "domains": "Kinds of devices",
+          "include_security": "Also choose security devices",
+          "writes_enabled": "Allow commands from My Home",
+          "max_tier": "Highest risk level House in Step may act on"
+        },
+        "data_description": {
+          "writes_enabled": "Off by default. When on, My Home may turn lights, fans, media players and vacuums in the shared selection on or off, and save automations and scenes you approve in My Home (marked with the House in Step label; your own automations are never changed). Home Assistant checks every command again here and records it in the logbook. Locks, alarms, gates and garage doors are never controlled.",
+          "max_tier": "Basic lets House in Step act only on lights, fans, media players and vacuums. Comfort also allows approved automations for heating, blinds and switches (when My Home offers them)."
+        }
+      },
+      "security": {
+        "title": "Security devices",
+        "description": "Security devices control access to your home. Include a category only if you want House in Step to read it. House in Step never controls these devices.",
+        "data": {
+          "security_categories": "Security categories to include",
+          "consent": "I understand that House in Step will be able to read the state of these devices"
+        }
+      }
+    },
+    "error": {
+      "no_areas": "Choose at least one area.",
+      "security_ack_required": "Confirm that you understand what including security devices means."
+    }
+  },
+  "selector": {
+    "areas": {
+      "options": {
+        "__no_area__": "No area"
+      }
+    },
+    "domains": {
+      "options": {
+        "light": "Lights",
+        "switch": "Switches",
+        "climate": "Heating and climate",
+        "cover": "Blinds and shades",
+        "fan": "Fans",
+        "media_player": "Media players",
+        "humidifier": "Humidifiers",
+        "water_heater": "Water heaters",
+        "vacuum": "Vacuums",
+        "sensor": "Sensors",
+        "binary_sensor": "Binary sensors (motion, doors, windows)"
+      }
+    },
+    "security_categories": {
+      "options": {
+        "lock": "Locks",
+        "alarm_control_panel": "Alarm panels",
+        "garage_door": "Garage doors",
+        "gate": "Gates",
+        "valve": "Valves",
+        "siren": "Sirens"
+      }
+    },
+    "max_tier": {
+      "options": {
+        "T1": "Basic: lights, fans, media, vacuums",
+        "T2": "Comfort: also approved automations"
+      }
+    }
+  },
+  "issues": {
+    "pairing_not_confirmed": {
+      "title": "House in Step pairing was not confirmed",
+      "description": "{title} was paired here, but sharing was not confirmed in My Home in time. Nothing is shared. Create a new code in My Home and use Reconfigure on the integration to pair again."
+    },
+    "connection_revoked": {
+      "title": "House in Step ended the connection",
+      "description": "House in Step ended the connection for {title}. Nothing is shared any more. To connect again, create a new code in My Home and use Reconfigure on the integration."
+    },
+    "connection_revoked_re_paired": {
+      "title": "House in Step connection replaced",
+      "description": "A newer pairing replaced the connection for {title}. This entry no longer shares anything. If the newer pairing was made in another Home Assistant, remove this entry; otherwise use Reconfigure with a new code from My Home."
+    },
+    "connection_revoked_customer_withdrawal": {
+      "title": "Sharing ended in My Home",
+      "description": "Sharing for {title} was ended in My Home. Nothing is shared any more. To connect again, create a new code in My Home and use Reconfigure on the integration."
+    },
+    "ha_version_unsupported": {
+      "title": "House in Step does not support this Home Assistant version yet",
+      "description": "House in Step rejected the device list from {title} because this Home Assistant version has not passed its compatibility checks. The connection stays open and nothing else is shared."
+    },
+    "scope_requires_repair": {
+      "title": "House in Step sharing is paused",
+      "description": "The options for {title} exclude devices that were paired with House in Step, so nothing is sent. Pair again with Reconfigure to share the new selection, or restore the previous options."
+    },
+    "scope_widened": {
+      "title": "New devices are not shared yet",
+      "description": "The options for {title} include devices that were not part of the pairing. They are shared only after you pair again with Reconfigure."
+    },
+    "connection_conflict": {
+      "title": "House in Step connection needs attention",
+      "description": "The connection for {title} is out of sync with House in Step and was stopped. Create a new code in My Home and use Reconfigure on the integration to pair again."
+    },
+    "consent_renewal_required": {
+      "title": "Renew sharing in House in Step",
+      "description": "The House in Step service terms for {title} changed, so nothing is read or shared until you renew sharing in My Home: {url}. It takes one step and no new pairing; this notice clears by itself afterwards."
+    }
+  }
+}

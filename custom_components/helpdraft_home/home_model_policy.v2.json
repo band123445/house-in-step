@@ -1,0 +1,269 @@
+{
+  "contract": "helpdraft.ha-home-model-policy.2",
+  "protocol": "ha-home-model/2",
+  "status": "FROZEN",
+  "description": "Server-enforced allow-lists and limits for ha-home-model/2. Modules/HomeAssistant/Domain/HomeModelPolicy.php must equal this document (tests/home_assistant/home_model_v2_contract.php). A client may send less, never more.",
+  "limits": {
+    "max_entities": 500,
+    "max_devices": 500,
+    "max_areas": 200,
+    "max_floors": 50,
+    "max_labels": 200,
+    "max_labels_per_entity": 16,
+    "claim_body_bytes": 262144,
+    "inventory_body_bytes": 524288,
+    "other_body_bytes": 65536,
+    "label_chars": 128,
+    "label_bytes": 512,
+    "friendly_name_chars": 256,
+    "friendly_name_bytes": 1024,
+    "text_chars": 64,
+    "text_bytes": 256,
+    "next_poll_after_min": 1,
+    "next_poll_after_max": 300,
+    "customer_confirmation_window_seconds": 900,
+    "receipt_window_seconds": 600
+  },
+  "patterns": {
+    "entity_id": "^[a-z_]+\\.[a-z0-9_]+$",
+    "registry_id": "^[A-Za-z0-9_-]{1,64}$",
+    "device_id": "^[a-f0-9]{32}$",
+    "integration_version": "^(?:0|[1-9][0-9]{0,3})\\.(?:0|[1-9][0-9]{0,3})\\.(?:0|[1-9][0-9]{0,3})$",
+    "ha_version": "^20[0-9]{2}\\.(?:[1-9]|1[0-2])\\.(?:0|[1-9][0-9]*)(?:(?:a|b|rc)[0-9]{1,3}|\\.dev[0-9]{1,14})?$",
+    "ha_version_selector": "^20[0-9]{2}\\.(?:[1-9]|1[0-2])(?:\\.(?:0|[1-9][0-9]*))?$",
+    "numeric_state": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$",
+    "sha256": "^[a-f0-9]{64}$"
+  },
+  "privacy_text_rejections": {
+    "description": "Every free-text value in a v2 snapshot (friendly names, area/floor/label names, device manufacturer/model/name and text attributes) is refused when it matches one of these patterns or contains a code point from forbidden_code_points (C0, DEL, C1, bidirectional marks, embeddings, overrides and isolates). Clients drop such a value (omit friendly_name, send null for nullable fields) before sending. Identifiers (entity_id, device_id, area/floor/label ids) are Home Assistant registry keys and are not text-filtered.",
+    "mac": "[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\\1){4}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{4}\\.[0-9A-Fa-f]{4}\\.[0-9A-Fa-f]{4}|(?<![0-9A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Fa-f])",
+    "ipv4": "(?<![0-9])(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}(?![0-9])",
+    "ipv6": "(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}|[0-9A-Fa-f]{0,4}::[0-9A-Fa-f]{0,4}",
+    "url": "[A-Za-z][A-Za-z0-9+.-]*://|www\\.",
+    "forbidden_code_points": [[0, 31], [127, 159], [1564, 1564], [8206, 8207], [8234, 8238], [8294, 8297]]
+  },
+  "connector": {
+    "install_types": ["container", "core", "haos", "supervised", "unknown"],
+    "capabilities": ["inventory.read"],
+    "required_capabilities": ["inventory.read"]
+  },
+  "connector_states": ["awaiting_confirmation", "conflict", "disabled", "idle", "offline", "paused_scope", "reading"],
+  "revocation_reasons": ["customer_withdrawal", "local_owner_withdrawal", "operator_action", "re_paired", "unknown"],
+  "security_categories": [
+    {"category": "alarm_control_panel", "domain": "alarm_control_panel", "device_class": null},
+    {"category": "garage_door", "domain": "cover", "device_class": "garage"},
+    {"category": "gate", "domain": "cover", "device_class": "gate"},
+    {"category": "lock", "domain": "lock", "device_class": null},
+    {"category": "siren", "domain": "siren", "device_class": null},
+    {"category": "valve", "domain": "valve", "device_class": null}
+  ],
+  "units": {
+    "temperature": ["Celsius", "Fahrenheit"],
+    "length": ["km", "mi"],
+    "mass": ["g", "lb"],
+    "pressure": ["Pa", "psi"],
+    "volume": ["L", "gal"]
+  },
+  "domains": {
+    "light": {
+      "tier": "T1",
+      "device_classes": [null],
+      "states": ["off", "on"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "brightness": {"type": "integer", "min": 0, "max": 255, "nullable": true},
+        "color_temp_kelvin": {"type": "integer", "min": 1000, "max": 10000, "nullable": true},
+        "min_color_temp_kelvin": {"type": "integer", "min": 1000, "max": 10000, "nullable": true},
+        "max_color_temp_kelvin": {"type": "integer", "min": 1000, "max": 10000, "nullable": true},
+        "rgb_color": {"type": "rgb", "nullable": true},
+        "color_mode": {"type": "enum", "values": ["brightness", "color_temp", "hs", "onoff", "rgb", "rgbw", "rgbww", "white", "xy"], "nullable": true},
+        "supported_color_modes": {"type": "enum_list", "values": ["brightness", "color_temp", "hs", "onoff", "rgb", "rgbw", "rgbww", "white", "xy"], "max_items": 9}
+      }
+    },
+    "switch": {
+      "tier": "T2",
+      "device_classes": [null, "outlet", "switch"],
+      "states": ["off", "on"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"}
+      }
+    },
+    "fan": {
+      "tier": "T1",
+      "device_classes": [null],
+      "states": ["off", "on"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "percentage": {"type": "integer", "min": 0, "max": 100, "nullable": true},
+        "preset_mode": {"type": "text", "nullable": true},
+        "oscillating": {"type": "boolean", "nullable": true},
+        "direction": {"type": "enum", "values": ["forward", "reverse"], "nullable": true}
+      }
+    },
+    "climate": {
+      "tier": "T2",
+      "device_classes": [null],
+      "states": ["auto", "cool", "dry", "fan_only", "heat", "heat_cool", "off"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "current_temperature": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "temperature": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "target_temp_high": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "target_temp_low": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "min_temp": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "max_temp": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "current_humidity": {"type": "number", "min": 0, "max": 100, "nullable": true},
+        "humidity": {"type": "number", "min": 0, "max": 100, "nullable": true},
+        "hvac_modes": {"type": "enum_list", "values": ["auto", "cool", "dry", "fan_only", "heat", "heat_cool", "off"], "max_items": 7},
+        "hvac_action": {"type": "enum", "values": ["cooling", "defrosting", "drying", "fan", "heating", "idle", "off", "preheating"], "nullable": true},
+        "preset_mode": {"type": "text", "nullable": true},
+        "fan_mode": {"type": "text", "nullable": true}
+      }
+    },
+    "cover": {
+      "tier": "T2",
+      "device_classes": [null, "awning", "blind", "curtain", "damper", "door", "garage", "gate", "shade", "shutter", "window"],
+      "states": ["closed", "closing", "open", "opening"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "current_position": {"type": "integer", "min": 0, "max": 100, "nullable": true},
+        "current_tilt_position": {"type": "integer", "min": 0, "max": 100, "nullable": true}
+      }
+    },
+    "media_player": {
+      "tier": "T1",
+      "device_classes": [null, "receiver", "speaker", "tv"],
+      "states": ["buffering", "idle", "off", "on", "paused", "playing", "standby"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "volume_level": {"type": "number", "min": 0, "max": 1, "nullable": true},
+        "is_volume_muted": {"type": "boolean", "nullable": true},
+        "source": {"type": "text", "nullable": true},
+        "media_content_type": {"type": "text", "nullable": true}
+      }
+    },
+    "humidifier": {
+      "tier": "T2",
+      "device_classes": [null, "dehumidifier", "humidifier"],
+      "states": ["off", "on"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "humidity": {"type": "number", "min": 0, "max": 100, "nullable": true},
+        "current_humidity": {"type": "number", "min": 0, "max": 100, "nullable": true},
+        "min_humidity": {"type": "number", "min": 0, "max": 100, "nullable": true},
+        "max_humidity": {"type": "number", "min": 0, "max": 100, "nullable": true},
+        "mode": {"type": "text", "nullable": true},
+        "action": {"type": "enum", "values": ["drying", "humidifying", "idle", "off"], "nullable": true}
+      }
+    },
+    "water_heater": {
+      "tier": "T2",
+      "device_classes": [null],
+      "states": ["eco", "electric", "gas", "heat_pump", "high_demand", "off", "performance"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "current_temperature": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "temperature": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "min_temp": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "max_temp": {"type": "number", "min": -100, "max": 200, "nullable": true},
+        "away_mode": {"type": "enum", "values": ["off", "on"], "nullable": true}
+      }
+    },
+    "vacuum": {
+      "tier": "T1",
+      "device_classes": [null],
+      "states": ["cleaning", "docked", "error", "idle", "paused", "returning"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "battery_level": {"type": "integer", "min": 0, "max": 100, "nullable": true},
+        "fan_speed": {"type": "text", "nullable": true}
+      }
+    },
+    "binary_sensor": {
+      "tier": "T0",
+      "device_classes": [null, "battery", "battery_charging", "carbon_monoxide", "cold", "connectivity", "door", "garage_door", "gas", "heat", "light", "lock", "moisture", "motion", "moving", "occupancy", "opening", "plug", "power", "presence", "problem", "running", "safety", "smoke", "sound", "tamper", "update", "vibration", "window"],
+      "states": ["off", "on"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"}
+      }
+    },
+    "sensor": {
+      "tier": "T0",
+      "device_classes": ["apparent_power", "aqi", "atmospheric_pressure", "battery", "carbon_dioxide", "carbon_monoxide", "current", "energy", "frequency", "gas", "humidity", "illuminance", "irradiance", "moisture", "nitrogen_dioxide", "ozone", "pm1", "pm10", "pm25", "power", "power_factor", "precipitation_intensity", "pressure", "reactive_power", "signal_strength", "sound_pressure", "temperature", "voltage", "volatile_organic_compounds", "volatile_organic_compounds_parts", "water", "wind_speed"],
+      "states": "numeric_state",
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "unit_of_measurement": {"type": "sensor_unit"},
+        "state_class": {"type": "enum", "values": ["measurement", "total", "total_increasing"], "nullable": true}
+      }
+    },
+    "lock": {
+      "tier": "T3",
+      "device_classes": [null],
+      "states": ["jammed", "locked", "locking", "open", "opening", "unlocked", "unlocking"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"}
+      }
+    },
+    "alarm_control_panel": {
+      "tier": "T3",
+      "device_classes": [null],
+      "states": ["armed_away", "armed_custom_bypass", "armed_home", "armed_night", "armed_vacation", "arming", "disarmed", "disarming", "pending", "triggered"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"}
+      }
+    },
+    "valve": {
+      "tier": "T3",
+      "device_classes": [null, "gas", "water"],
+      "states": ["closed", "closing", "open", "opening"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"},
+        "current_position": {"type": "integer", "min": 0, "max": 100, "nullable": true}
+      }
+    },
+    "siren": {
+      "tier": "T3",
+      "device_classes": [null],
+      "states": ["off", "on"],
+      "attributes": {
+        "friendly_name": {"type": "friendly_name"}
+      }
+    }
+  },
+  "sensor_device_classes": {
+    "apparent_power": {"units": ["VA"], "min": 0, "max": 1000000000},
+    "aqi": {"units": [null], "min": 0, "max": 1000},
+    "atmospheric_pressure": {"units": ["Pa", "bar", "cbar", "hPa", "inHg", "kPa", "mbar", "mmHg", "psi"], "min": 0, "max": 10000000},
+    "battery": {"units": ["%"], "min": 0, "max": 100},
+    "carbon_dioxide": {"units": ["ppm"], "min": 0, "max": 100000},
+    "carbon_monoxide": {"units": ["ppm"], "min": 0, "max": 100000},
+    "current": {"units": ["A", "mA"], "min": -1000000, "max": 1000000},
+    "energy": {"units": ["MWh", "Wh", "kWh"], "min": -1000000000000, "max": 1000000000000},
+    "frequency": {"units": ["Hz", "kHz"], "min": 0, "max": 1000000000},
+    "gas": {"units": ["CCF", "L", "ft³", "m³"], "min": 0, "max": 1000000000000},
+    "humidity": {"units": ["%"], "min": 0, "max": 100},
+    "illuminance": {"units": ["lx"], "min": 0, "max": 1000000},
+    "irradiance": {"units": ["W/m²"], "min": 0, "max": 1000000},
+    "moisture": {"units": ["%"], "min": 0, "max": 100},
+    "nitrogen_dioxide": {"units": ["µg/m³", "μg/m³"], "min": 0, "max": 100000},
+    "ozone": {"units": ["µg/m³", "μg/m³"], "min": 0, "max": 100000},
+    "pm1": {"units": ["µg/m³", "μg/m³"], "min": 0, "max": 100000},
+    "pm10": {"units": ["µg/m³", "μg/m³"], "min": 0, "max": 100000},
+    "pm25": {"units": ["µg/m³", "μg/m³"], "min": 0, "max": 100000},
+    "power": {"units": ["W", "kW"], "min": -1000000000, "max": 1000000000},
+    "power_factor": {"units": [null, "%"], "min": -100, "max": 100},
+    "precipitation_intensity": {"units": ["in/d", "in/h", "mm/d", "mm/h"], "min": 0, "max": 10000},
+    "pressure": {"units": ["Pa", "bar", "cbar", "hPa", "inHg", "kPa", "mbar", "mmHg", "psi"], "min": 0, "max": 10000000},
+    "reactive_power": {"units": ["var"], "min": -1000000000, "max": 1000000000},
+    "signal_strength": {"units": ["dB", "dBm"], "min": -200, "max": 100},
+    "sound_pressure": {"units": ["dB", "dBA"], "min": -200, "max": 300},
+    "temperature": {"units": ["K", "°C", "°F"], "min": -500, "max": 2000},
+    "voltage": {"units": ["V", "mV"], "min": -1000000, "max": 1000000},
+    "volatile_organic_compounds": {"units": ["mg/m³", "µg/m³", "μg/m³"], "min": 0, "max": 1000000},
+    "volatile_organic_compounds_parts": {"units": ["ppb", "ppm"], "min": 0, "max": 1000000},
+    "water": {"units": ["CCF", "L", "ft³", "gal", "m³"], "min": 0, "max": 1000000000000},
+    "wind_speed": {"units": ["Beaufort", "ft/s", "km/h", "kn", "m/s", "mph"], "min": 0, "max": 1000}
+  },
+  "codes": ["conflict", "consent_renewal_required", "dependency_unavailable", "expired", "forbidden", "home_current_authorization_unavailable", "ok", "partial", "payload_invalid", "payload_too_large", "pending", "rate_limited", "replay", "revoked", "rollback_conflict", "sequence_conflict", "setup_unavailable", "unsupported_entity", "unsupported_ha_version", "unsupported_protocol"]
+}

@@ -1,0 +1,206 @@
+{
+    "contract": "helpdraft.ha-home-model-policy.2.1",
+    "protocol": "ha-home-model/2",
+    "protocol_minor": "2.1",
+    "extends": "helpdraft.ha-home-model-policy.2",
+    "status": "DRAFT_S3_3A",
+    "capabilities": [
+        "config.apply",
+        "config.remove",
+        "config.rollback",
+        "control.t1",
+        "inventory.read"
+    ],
+    "required_capabilities": [
+        "inventory.read"
+    ],
+    "sharing_levels": [
+        "basic",
+        "full"
+    ],
+    "control_scopes": [
+        "none",
+        "t1",
+        "t1_t2"
+    ],
+    "grant_actions": [
+        "control.t1",
+        "config.write"
+    ],
+    "t1_services": {
+        "light.turn_on": {
+            "brightness_pct": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+            },
+            "color_temp_kelvin": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 6500
+            },
+            "transition": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10
+            }
+        },
+        "light.turn_off": {},
+        "fan.turn_on": {
+            "percentage": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+            }
+        },
+        "fan.turn_off": {},
+        "media_player.media_play": {},
+        "media_player.media_pause": {},
+        "media_player.media_stop": {},
+        "media_player.volume_set": {
+            "volume_pct": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+            }
+        },
+        "media_player.turn_on": {},
+        "media_player.turn_off": {},
+        "vacuum.start": {},
+        "vacuum.pause": {},
+        "vacuum.return_to_base": {}
+    },
+    "no_undo_domains": [
+        "vacuum"
+    ],
+    "limits": {
+        "command_seconds": 30,
+        "lease_seconds": 30,
+        "undo_seconds": 10,
+        "max_queued": 10,
+        "max_entities": 20,
+        "max_state_records": 50,
+        "receipt_body_bytes": 262144,
+        "max_validation": 20,
+        "validation_message_chars": 300,
+        "fair_control_run": 3
+    },
+    "receipt_results": [
+        "executed",
+        "applied",
+        "rolled_back",
+        "removed",
+        "refused",
+        "failed",
+        "conflict",
+        "expired"
+    ],
+    "receipt_codes": [
+        "local_policy",
+        "kill_switch",
+        "tier_mismatch",
+        "unsupported_entity",
+        "validate_config",
+        "lint",
+        "not_found",
+        "ha_error",
+        "timeout",
+        "version_mismatch",
+        "unknown_outcome",
+        "not_observed"
+    ],
+    "receipt_result_codes": {
+        "executed": [
+            null,
+            "not_observed"
+        ],
+        "expired": [
+            null
+        ],
+        "refused": [
+            "local_policy",
+            "kill_switch",
+            "tier_mismatch",
+            "unsupported_entity",
+            "lint",
+            "validate_config"
+        ],
+        "failed": [
+            "ha_error",
+            "timeout",
+            "unknown_outcome",
+            "not_found",
+            "validate_config"
+        ],
+        "conflict": [
+            "version_mismatch",
+            "not_found",
+            "local_policy"
+        ],
+        "applied": [
+            null
+        ],
+        "rolled_back": [
+            null
+        ],
+        "removed": [
+            null
+        ]
+    },
+    "receipt_attributes": {
+        "light": {
+            "brightness_pct": [
+                0,
+                100
+            ],
+            "color_temp_kelvin": [
+                1000,
+                10000
+            ]
+        },
+        "fan": {
+            "percentage": [
+                0,
+                100
+            ]
+        },
+        "media_player": {
+            "volume_pct": [
+                0,
+                100
+            ],
+            "is_volume_muted": "bool"
+        },
+        "vacuum": {}
+    },
+    "issued_in_s3_3a": [
+        "control.t1"
+    ],
+    "canonical_json": "python json.dumps(v, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=False); an empty data object is {}; integers only",
+    "test_vectors": [
+        {
+            "payload": {
+                "entity_ids": [
+                    "light.kitchen"
+                ],
+                "service": "light.turn_on",
+                "data": {
+                    "brightness_pct": 60
+                }
+            },
+            "canonical": "{\"data\":{\"brightness_pct\":60},\"entity_ids\":[\"light.kitchen\"],\"service\":\"light.turn_on\"}",
+            "sha256": "8a511ef82162b5be73d0da5447b48559cf40e3da410fa5c26f48fe0d91b78467"
+        },
+        {
+            "payload": {
+                "entity_ids": [
+                    "light.kitchen"
+                ],
+                "service": "light.turn_off",
+                "data": {}
+            },
+            "canonical": "{\"data\":{},\"entity_ids\":[\"light.kitchen\"],\"service\":\"light.turn_off\"}",
+            "sha256": "4e176e3c183c15f8258de3dde2cd93ce102af2d9de7d968b339fd01028d71929"
+        }
+    ]
+}

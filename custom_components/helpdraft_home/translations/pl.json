@@ -1,0 +1,213 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Połącz z House in Step",
+        "description": "Wybierz, jak sparować ten Home Assistant z Mój dom. Stany urządzeń są udostępniane dopiero po zatwierdzeniu połączenia.",
+        "menu_options": {
+          "browser": "Zaloguj się w przeglądarce (zalecane)",
+          "code": "Wpisz kod parowania z Mój dom"
+        }
+      },
+      "browser": {
+        "title": "Zaloguj się w przeglądarce",
+        "description": "Wpisz adres House in Step. Następnie wybierzesz, co House in Step może odczytywać. Aby można było przejrzeć ten wybór, lista tych urządzeń (ich nazwy i obszary), nazwa tej lokalizacji Home Assistant i jej wersja są wysyłane do House in Step przed zatwierdzeniem; bez zatwierdzenia House in Step usuwa je około doby po wygaśnięciu prośby. Stany urządzeń są udostępniane dopiero po zatwierdzeniu na stronie House in Step, która się otworzy.",
+        "data": {
+          "server_url": "Adres House in Step"
+        },
+        "data_description": {
+          "server_url": "Adres, którego używasz dla House in Step, np. https://example.helpdraft.com."
+        }
+      },
+      "code": {
+        "title": "Połącz z House in Step",
+        "description": "Otwórz Mój dom w House in Step, przejdź do sekcji Połączenie i utwórz jednorazowy kod parowania. Wpisz tutaj adres House in Step i ten kod. Nic nie zostanie udostępnione, dopóki nie potwierdzisz tego na kolejnych ekranach i ponownie w Mój dom.",
+        "data": {
+          "server_url": "Adres House in Step",
+          "pairing_code": "Jednorazowy kod parowania"
+        },
+        "data_description": {
+          "server_url": "Adres, którego używasz dla House in Step, np. https://example.helpdraft.com.",
+          "pairing_code": "26 znaków, pokazany jeden raz w Mój dom. Wygasa po 10 minutach."
+        }
+      },
+      "reconfigure": {
+        "title": "Sparuj ponownie",
+        "description": "Utwórz w Mój dom ({server}) nowy kod parowania dla tego domu i wpisz go tutaj. Powstanie nowy klucz lokalny; poprzedni przestanie działać.",
+        "data": {
+          "pairing_code": "Jednorazowy kod parowania"
+        }
+      },
+      "scope": {
+        "title": "Wybierz, co House in Step może odczytywać",
+        "description": "Wybierz obszary i rodzaje urządzeń, które House in Step może odczytywać. Zamki, alarmy, bramy garażowe, bramy wjazdowe, zawory i syreny pozostają wyłączone, chyba że świadomie je dodasz. House in Step tylko odczytuje dane i nie może niczego zmienić w Home Assistant. Udostępnianych jest maksymalnie {max} encji wraz z nazwami ich obszarów, pięter i etykiet oraz producentem i modelem ich urządzeń. Po przejściu dalej lista tych encji jest wysyłana do House in Step do zatwierdzenia; przy logowaniu w przeglądarce zawiera też ich nazwy i obszary.",
+        "data": {
+          "areas": "Obszary",
+          "domains": "Rodzaje urządzeń",
+          "include_security": "Wybierz także urządzenia bezpieczeństwa"
+        }
+      },
+      "security": {
+        "title": "Urządzenia bezpieczeństwa",
+        "description": "Urządzenia bezpieczeństwa kontrolują dostęp do Twojego domu. Dodaj kategorię tylko wtedy, gdy chcesz, aby House in Step mógł ją odczytywać. W tej wersji House in Step nigdy nie steruje tymi urządzeniami.",
+        "data": {
+          "security_categories": "Kategorie bezpieczeństwa do uwzględnienia",
+          "consent": "Rozumiem, że House in Step będzie mógł odczytywać stan tych urządzeń"
+        }
+      },
+      "confirm": {
+        "title": "Potwierdź połączenie",
+        "description": "House in Step pod adresem {server} odpowiedział:\n\n- Konto: {account}\n- Marka: {brand}\n- Dom: {home}\n- Encje do udostępnienia (tylko odczyt): {count}\n- Przykłady: {preview}\n- Klucz lokalny: {key}…\n\nKlucz prywatny pozostaje w tym Home Assistant. Po potwierdzeniu tutaj potwierdź także udostępnianie w Mój dom.",
+        "data": {
+          "consent": "Udostępnij wymienione encje House in Step tylko do odczytu"
+        }
+      },
+      "authorize": {
+        "title": "Zatwierdź w House in Step",
+        "description": "Strona House in Step otworzy się w nowym oknie. Zaloguj się i zatwierdź tam połączenie.\n\n- Kod: **{code}**\n- Klucz: {fingerprint}\n- House in Step: {server}\n\nZatwierdź tylko wtedy, gdy strona pokazuje ten sam kod i klucz, a parowanie zostało przed chwilą rozpoczęte w tym Home Assistant. To okno samo przejdzie dalej po Twojej decyzji."
+      },
+      "browser_finish": {
+        "title": "Sprawdź przed zakończeniem",
+        "description": "House in Step zatwierdził to połączenie:\n\n- Konto: {account}\n- Dom: {home}\n- Encje udostępniane tylko do odczytu: {count} ({preview})\n- Klucz lokalny: {fingerprint}\n\nZakończ tylko wtedy, gdy to Twoje konto i Twój dom w House in Step. W przeciwnym razie zamknij to okno: połączenie zostanie wycofane i nic nie będzie udostępniane.",
+        "data": {
+          "consent": "To moje konto i mój dom w House in Step"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Wpisz adres https bez ścieżki, np. https://example.helpdraft.com.",
+      "invalid_code": "Kod musi mieć 26 znaków z Mój dom. Sprawdź, czy nie ma literówek.",
+      "no_areas": "Wybierz co najmniej jeden obszar.",
+      "security_ack_required": "Potwierdź, że rozumiesz, co oznacza dodanie urządzeń bezpieczeństwa.",
+      "consent_required": "Potwierdź, aby kontynuować, lub zamknij to okno, aby anulować.",
+      "cannot_connect": "Nie udało się połączyć z House in Step. Sprawdź adres i połączenie z internetem.",
+      "invalid_or_used_code": "House in Step nie przyjął tego kodu. Utwórz nowy kod w Mój dom.",
+      "code_expired": "Ten kod wygasł. Utwórz nowy kod w Mój dom.",
+      "code_needs_new": "Tego parowania nie można kontynuować. Utwórz nowy kod w Mój dom i zacznij od nowa.",
+      "rate_limited": "Zbyt wiele prób. Odczekaj kilka minut i spróbuj ponownie.",
+      "unsupported_entity": "House in Step nie obsługuje jeszcze jednej z wybranych encji.",
+      "too_many_entities": "Pasuje więcej niż {max} encji. Wybierz mniej obszarów lub rodzajów urządzeń.",
+      "no_entities": "Żadna obsługiwana encja nie pasuje do tego wyboru. Wybierz więcej obszarów lub rodzajów urządzeń.",
+      "server_unavailable": "House in Step jest chwilowo niedostępny. Spróbuj ponownie później.",
+      "endpoint_unavailable": "Ten adres nie przyjmuje połączeń z Home Assistant. Sprawdź adres House in Step.",
+      "unknown": "Coś poszło nie tak. Nic nie zostało udostępnione. Spróbuj ponownie.",
+      "browser_unavailable": "Ten adres House in Step nie oferuje jeszcze logowania w przeglądarce. Użyj opcji „Wpisz kod parowania z Mój dom”.",
+      "ha_version_unsupported": "House in Step nie obsługuje jeszcze tej wersji Home Assistant.",
+      "browser_start_failed": "House in Step nie przyjął prośby o logowanie. Spróbuj ponownie albo sparuj kodem z Mój dom."
+    },
+    "abort": {
+      "repaired": "Sparowano ponownie. Potwierdź udostępnianie w Mój dom, aby wznowić.",
+      "different_home": "Ten kod należy do innego domu. Dodaj go jako nowy wpis House in Step.",
+      "browser_denied": "Połączenie zostało odrzucone w House in Step. Nic nie jest udostępniane.",
+      "browser_expired": "Zatwierdzenie nie zostało ukończone na czas. Zacznij od nowa, aby otrzymać nowy kod.",
+      "browser_failed": "Nie udało się dokończyć zatwierdzenia. Nic nie jest udostępniane. Zacznij od nowa albo sparuj kodem z Mój dom."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Co House in Step może odczytywać i robić",
+        "description": "Sparowane encje: {paired}. Przy obecnym wyborze: {current} (maksymalnie {max}). Usunięcie sparowanych encji wstrzymuje udostępnianie do ponownego sparowania; dodane encje są udostępniane dopiero po ponownym sparowaniu.",
+        "data": {
+          "areas": "Obszary",
+          "domains": "Rodzaje urządzeń",
+          "include_security": "Wybierz także urządzenia bezpieczeństwa",
+          "writes_enabled": "Zezwalaj na polecenia z Mojego domu",
+          "max_tier": "Najwyższy poziom ryzyka, na którym House in Step może działać"
+        },
+        "data_description": {
+          "writes_enabled": "Domyślnie wyłączone. Po włączeniu Mój dom może włączać i wyłączać światła, wentylatory, odtwarzacze i odkurzacze z udostępnionego wyboru oraz zapisywać automatyzacje i sceny zatwierdzone w Moim domu (z etykietą House in Step; Twoje własne automatyzacje nigdy nie są zmieniane). Home Assistant sprawdza tu każde polecenie ponownie i zapisuje je w dzienniku. Zamki, alarmy, bramy i drzwi garażowe nigdy nie są sterowane.",
+          "max_tier": "Podstawowy pozwala działać tylko na światłach, wentylatorach, odtwarzaczach i odkurzaczach. Komfort dopuszcza też zatwierdzone automatyzacje ogrzewania, rolet i przełączników (gdy Mój dom je oferuje)."
+        }
+      },
+      "security": {
+        "title": "Urządzenia bezpieczeństwa",
+        "description": "Urządzenia bezpieczeństwa kontrolują dostęp do domu. Dodaj kategorię tylko wtedy, gdy House in Step ma ją odczytywać. House in Step nigdy nie steruje tymi urządzeniami.",
+        "data": {
+          "security_categories": "Kategorie bezpieczeństwa do uwzględnienia",
+          "consent": "Rozumiem, że House in Step będzie mógł odczytywać stan tych urządzeń"
+        }
+      }
+    },
+    "error": {
+      "no_areas": "Wybierz co najmniej jeden obszar.",
+      "security_ack_required": "Potwierdź, że rozumiesz, co oznacza dodanie urządzeń bezpieczeństwa."
+    }
+  },
+  "selector": {
+    "areas": {
+      "options": {
+        "__no_area__": "Bez obszaru"
+      }
+    },
+    "domains": {
+      "options": {
+        "light": "Światła",
+        "switch": "Przełączniki",
+        "climate": "Ogrzewanie i klimatyzacja",
+        "cover": "Rolety i żaluzje",
+        "fan": "Wentylatory",
+        "media_player": "Odtwarzacze multimediów",
+        "humidifier": "Nawilżacze",
+        "water_heater": "Podgrzewacze wody",
+        "vacuum": "Odkurzacze",
+        "sensor": "Czujniki",
+        "binary_sensor": "Czujniki dwustanowe (ruch, drzwi, okna)"
+      }
+    },
+    "security_categories": {
+      "options": {
+        "lock": "Zamki",
+        "alarm_control_panel": "Panele alarmowe",
+        "garage_door": "Bramy garażowe",
+        "gate": "Bramy wjazdowe",
+        "valve": "Zawory",
+        "siren": "Syreny"
+      }
+    },
+    "max_tier": {
+      "options": {
+        "T1": "Podstawowy: światła, wentylatory, multimedia, odkurzacze",
+        "T2": "Komfort: także zatwierdzone automatyzacje"
+      }
+    }
+  },
+  "issues": {
+    "pairing_not_confirmed": {
+      "title": "Parowanie z House in Step nie zostało potwierdzone",
+      "description": "{title} został sparowany tutaj, ale udostępnianie nie zostało na czas potwierdzone w Mój dom. Nic nie jest udostępniane. Utwórz nowy kod w Mój dom i użyj opcji Rekonfiguruj w integracji, aby sparować ponownie."
+    },
+    "connection_revoked": {
+      "title": "House in Step zakończył połączenie",
+      "description": "House in Step zakończył połączenie dla {title}. Nic nie jest już udostępniane. Aby połączyć ponownie, utwórz nowy kod w Mój dom i użyj opcji Rekonfiguruj w integracji."
+    },
+    "connection_revoked_re_paired": {
+      "title": "Połączenie z House in Step zastąpione",
+      "description": "Nowsze parowanie zastąpiło połączenie dla {title}. Ten wpis niczego już nie udostępnia. Jeśli nowsze parowanie wykonano w innym Home Assistant, usuń ten wpis; w przeciwnym razie użyj opcji Rekonfiguruj z nowym kodem z Mój dom."
+    },
+    "connection_revoked_customer_withdrawal": {
+      "title": "Udostępnianie zakończone w Mój dom",
+      "description": "Udostępnianie dla {title} zostało zakończone w Mój dom. Nic nie jest już udostępniane. Aby połączyć ponownie, utwórz nowy kod w Mój dom i użyj opcji Rekonfiguruj w integracji."
+    },
+    "ha_version_unsupported": {
+      "title": "House in Step nie obsługuje jeszcze tej wersji Home Assistant",
+      "description": "House in Step odrzucił listę urządzeń z {title}, ponieważ ta wersja Home Assistant nie przeszła jeszcze testów zgodności. Połączenie pozostaje otwarte i nic więcej nie jest udostępniane."
+    },
+    "scope_requires_repair": {
+      "title": "Udostępnianie do House in Step jest wstrzymane",
+      "description": "Opcje {title} wykluczają urządzenia sparowane z House in Step, więc nic nie jest wysyłane. Sparuj ponownie przez Rekonfiguruj, aby udostępnić nowy wybór, albo przywróć poprzednie opcje."
+    },
+    "scope_widened": {
+      "title": "Nowe urządzenia nie są jeszcze udostępniane",
+      "description": "Opcje {title} obejmują urządzenia, które nie były częścią parowania. Zostaną udostępnione dopiero po ponownym sparowaniu przez Rekonfiguruj."
+    },
+    "connection_conflict": {
+      "title": "Połączenie z House in Step wymaga uwagi",
+      "description": "Połączenie dla {title} nie jest zsynchronizowane z House in Step i zostało zatrzymane. Utwórz nowy kod w Mój dom i użyj opcji Rekonfiguruj w integracji, aby sparować ponownie."
+    },
+    "consent_renewal_required": {
+      "title": "Odnów udostępnianie w House in Step",
+      "description": "Warunki usługi House in Step dla {title} zmieniły się, więc nic nie jest odczytywane ani udostępniane, dopóki nie odnowisz udostępniania w Mój dom: {url}. To jeden krok, bez ponownego parowania; potem to zgłoszenie zniknie samo."
+    }
+  }
+}

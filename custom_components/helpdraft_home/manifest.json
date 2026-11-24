@@ -1,0 +1,18 @@
+{
+  "domain": "helpdraft_home",
+  "name": "House in Step",
+  "after_dependencies": [
+    "automation",
+    "scene"
+  ],
+  "codeowners": [
+    "@band123445"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/band123445/house-in-step#readme",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/band123445/house-in-step/issues",
+  "requirements": [],
+  "version": "0.5.5"
+}
