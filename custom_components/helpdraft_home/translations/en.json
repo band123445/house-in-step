@@ -16,7 +16,7 @@
           "server_url": "Iconic Home address"
         },
         "data_description": {
-          "server_url": "The address you use for Iconic Home, for example example.helpdraft.com (HTTPS)."
+          "server_url": "The address you use for Iconic Home, for example iconichome.io."
         }
       },
       "code": {
@@ -27,7 +27,7 @@
           "pairing_code": "One-time pairing code"
         },
         "data_description": {
-          "server_url": "The address you use for Iconic Home, for example example.helpdraft.com (HTTPS).",
+          "server_url": "The address you use for Iconic Home, for example iconichome.io.",
           "pairing_code": "26 characters, shown once in My Home. It expires after 10 minutes."
         }
       },
@@ -75,7 +75,7 @@
       }
     },
     "error": {
-      "invalid_url": "Enter an https address without a path, for example example.helpdraft.com.",
+      "invalid_url": "Enter an https address without a path, for example iconichome.io.",
       "invalid_code": "The code must have 26 characters from My Home. Check for typos.",
       "no_areas": "Choose at least one area.",
       "security_ack_required": "Confirm that you understand what including security devices means.",

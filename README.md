@@ -1,4 +1,4 @@
-# Iconic Home for Home Assistant (`v0.7.1`)
+# Iconic Home for Home Assistant (`v0.7.2`)
 
 **Beyond smart living.** Official Home Assistant integration, 1-click HAOS installer add-on, and local **Autonomous LAN Observer** for **Iconic Home**.
 
@@ -38,7 +38,7 @@ Once installed and Home Assistant has restarted, launch the Iconic Home setup fl
 
 ---
 
-## Key Capabilities (`v0.7.1`)
+## Key Capabilities (`v0.7.2`)
 
 - **Browser Pairing (Ed25519):** Pair without creating or pasting long-lived Home Assistant access tokens. The private key never leaves your Home Assistant instance.
 - **Autonomous LAN Observer:** Locally detects and heals changed DHCP IP addresses across common smart-home bridges and devices (ARP/MAC neighborhood, Satel ETHM-1, Sonoff/eWeLink LAN, Tuya/LocalTuya, Broadlink, Sonos, Shelly, BleBox, WLED, ESPHome, Philips Hue) with automatic rollback on failure.

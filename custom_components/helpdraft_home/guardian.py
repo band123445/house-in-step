@@ -37,7 +37,7 @@ _SATEL_BLOCK_RE = re.compile(
 _SATEL_PORT_RE = re.compile(
     r"(?ms)^satel_integra\s*:\s*\n(?:[ \t]+.*\n)*?[ \t]+port\s*:[ \t]*(?P<port>\d{1,5})\b"
 )
-_SAFE_REL_PATH_RE = re.compile(r"^(?:translations/)?[A-Za-z0-9_.-]+\.(?:py|json|yaml)$")
+_SAFE_REL_PATH_RE = re.compile(r"^(?:(?:translations|brand)/)?[A-Za-z0-9_.@-]+\.(?:py|json|yaml|png)$")
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 _HEX64_RE = re.compile(r"^[a-f0-9]{64}$")
 

@@ -132,6 +132,9 @@ def _display_account_label(account_label: str) -> str:
     return f"{TITLE} · {account_label.removeprefix('HelpDraft account ')}"
 
 
+DEFAULT_SERVER_URL = "https://iconichome.io"
+
+
 class HelpDraftHomeConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -171,7 +174,7 @@ class HelpDraftHomeConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._method = "browser"
                 return await self.async_step_scope()
         return self.async_show_form(step_id="browser", errors=errors, data_schema=vol.Schema({
-            vol.Required(CONF_SERVER_URL, default=self._server_url or vol.UNDEFINED): str,
+            vol.Required(CONF_SERVER_URL, default=self._server_url or DEFAULT_SERVER_URL): str,
         }))
 
     async def async_step_code(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -190,7 +193,7 @@ class HelpDraftHomeConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._method = "code"
                 return await self.async_step_scope()
         return self.async_show_form(step_id="code", errors=errors, data_schema=vol.Schema({
-            vol.Required(CONF_SERVER_URL, default=self._server_url or vol.UNDEFINED): str,
+            vol.Required(CONF_SERVER_URL, default=self._server_url or DEFAULT_SERVER_URL): str,
             vol.Required(CONF_PAIRING_CODE): str,
         }))
 

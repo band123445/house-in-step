@@ -16,7 +16,7 @@
           "server_url": "Adres Iconic Home"
         },
         "data_description": {
-          "server_url": "Adres, którego używasz dla Iconic Home, np. example.helpdraft.com (HTTPS)."
+          "server_url": "Adres, którego używasz dla Iconic Home, np. iconichome.io."
         }
       },
       "code": {
@@ -27,7 +27,7 @@
           "pairing_code": "Jednorazowy kod parowania"
         },
         "data_description": {
-          "server_url": "Adres, którego używasz dla Iconic Home, np. example.helpdraft.com (HTTPS).",
+          "server_url": "Adres, którego używasz dla Iconic Home, np. iconichome.io.",
           "pairing_code": "26 znaków, pokazany jeden raz w Mój dom. Wygasa po 10 minutach."
         }
       },
@@ -75,7 +75,7 @@
       }
     },
     "error": {
-      "invalid_url": "Wpisz adres https bez ścieżki, np. example.helpdraft.com.",
+      "invalid_url": "Wpisz adres https bez ścieżki, np. iconichome.io.",
       "invalid_code": "Kod musi mieć 26 znaków z Mój dom. Sprawdź, czy nie ma literówek.",
       "no_areas": "Wybierz co najmniej jeden obszar.",
       "security_ack_required": "Potwierdź, że rozumiesz, co oznacza dodanie urządzeń bezpieczeństwa.",
