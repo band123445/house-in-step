@@ -56,6 +56,13 @@ class Signer:
                 "X-HA-Nonce": nonce, "X-HA-Signature": b64(signature),
                 "Content-Type": "application/json", "Accept": "application/json"}
 
+    def realtime_proof(self, challenge: str, state: dict) -> str:
+        """Proof of possession for the separate Iconic Home stream protocol."""
+        payload = "\n".join(("helpdraft.iconic-home.stream/1", challenge,
+                             state["installation_id"], str(state["generation"]),
+                             str(state["selection_revision"]), state["selection_hash"]))
+        return b64(self._key.sign(payload.encode("ascii")))
+
     @staticmethod
     def nonce() -> str:
         return b64(secrets.token_bytes(16))

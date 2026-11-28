@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Iterable, Mapping
 
 from .const import (
+    ALL_AREAS,
     CONF_AREAS,
     CONF_DOMAINS,
     CONF_MAX_TIER,
@@ -105,7 +106,7 @@ def in_scope(candidate: Candidate, scope: Scope) -> bool:
         return False
     if not ENTITY_RE.fullmatch(candidate.entity_id):
         return False
-    if (candidate.area_id or NO_AREA) not in scope.areas:
+    if ALL_AREAS not in scope.areas and (candidate.area_id or NO_AREA) not in scope.areas:
         return False
     category = security_category(candidate.domain, candidate.device_class)
     if category is not None:

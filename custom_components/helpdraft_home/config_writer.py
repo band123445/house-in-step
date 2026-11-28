@@ -6,7 +6,7 @@ HomeConfigRenderer) and leases ``config.apply``, ``config.rollback`` or
 Assistant's own editor does (automations.yaml / scenes.yaml, a list of objects
 with ``id``). All must pass, independent of the server linter:
 
-1. only House in Step-managed objects: ``helpdraft_`` + 32 hex, created by this
+1. only Iconic Home-managed objects: ``helpdraft_`` + 32 hex, created by this
    connector and recorded in its store (the marker). A user's own object is
    never created over, changed or removed (``conflict/local_policy``);
 2. the content is exactly the renderer's closed grammar (no templates,
@@ -41,14 +41,16 @@ import hashlib
 import json
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Mapping
 
+from .light_settings import valid_rgb
 from .protocol_v2 import POLICY_21, private_ok
 
 KINDS = ("automation", "scene")
 CONFIG_ACTIONS = ("config.apply", "config.rollback", "config.remove")
-CONFIG_CAPABILITIES = ("config.apply", "config.remove", "config.rollback")
+CONFIG_CAPABILITIES = ("config.apply", "config.branches", "config.remove", "config.rollback")
+RULE_STATE_CAPABILITY = "config.rule_state"
 OBJECT_ID = re.compile(r"helpdraft_[0-9a-f]{32}")
 HEX64 = re.compile(r"[a-f0-9]{64}")
 ENTITY = re.compile(r"[a-z][a-z0-9_]*\.[a-z0-9_]{1,200}")
@@ -66,7 +68,7 @@ LIMITS = POLICY_21["limits"]
 # Hub Planner/AstV5::SERVICES without the direct-only volume_set: tier, data (int range or enum), required.
 CONFIG_SERVICES: dict[str, tuple[str, dict, tuple]] = {
     "light.turn_on": ("T1", {"brightness_pct": (1, 100), "color_temp_kelvin": (2000, 6500),
-                             "transition": (0, 10)}, ()),
+                             "rgb_color": "rgb", "transition": (0, 10)}, ()),
     "light.turn_off": ("T1", {}, ()),
     "fan.turn_on": ("T1", {"percentage": (0, 100)}, ()),
     "fan.turn_off": ("T1", {}, ()),
@@ -89,7 +91,7 @@ CONFIG_SERVICES: dict[str, tuple[str, dict, tuple]] = {
 }
 # Hub AstV5::SCENE_MEMBERS as rendered (brightness_pct becomes brightness 0-255).
 SCENE_MEMBERS: dict[str, tuple[tuple, dict]] = {
-    "light": (("on", "off"), {"brightness": (1, 255), "color_temp_kelvin": (2000, 6500)}),
+    "light": (("on", "off"), {"brightness": (1, 255), "color_temp_kelvin": (2000, 6500), "rgb_color": "rgb"}),
     "fan": (("on", "off"), {"percentage": (0, 100)}),
     "media_player": (("on", "off", "playing", "paused", "idle"), {}),
 }
@@ -117,10 +119,11 @@ class ConfigPorts:
     validate: Callable[[str, str, dict], Awaitable[None]]  # raises when invalid
     reload: Callable[[str, str], Awaitable[None]]          # (kind, object_id)
     entity_for: Callable[[str, str], str | None]           # registry entity of (kind, object_id)
-    label: Callable[[str], None]                           # add the House in Step label
+    label: Callable[[str], None]                           # add the Iconic Home label
     remove_entity: Callable[[str], None]
     logbook: Callable[[str, str | None], None]
     sleep: Callable[[float], Awaitable[None]] | None = None
+    automation_state: Callable[[str], str | None] | None = None  # live on/off after native reload
 
 
 class Refusal(Exception):
@@ -135,7 +138,7 @@ def _path(text: str) -> str:
 
 def _lint(path: str = "") -> Refusal:
     return Refusal("refused", "lint", [{"path": _path(path), "code": "invalid",
-                                        "message": "Not in the House in Step config grammar."}])
+                                        "message": "Not in the Iconic Home config grammar."}])
 
 
 def validation_items(err: BaseException) -> list[dict]:
@@ -222,11 +225,18 @@ class Plan:
     targets: list            # (entity_id, path)
     service_tier: str
     scenes: list             # (scene entity_id, path)
+    climate: list = field(default_factory=list)  # (entity_id, service, value, path)
+    lights: list = field(default_factory=list)   # (entity_id, settings, path)
 
 
 def check_rendered(kind: str, object_id: str, rendered: Any) -> Plan:
     """Shape of the rendered config (HomeConfigRenderer output) and what it references."""
-    if (not isinstance(rendered, dict) or not _plain(rendered)
+    # The sole boolean is the explicit native automation run-state field. All other
+    # rendered values retain the original closed scalar grammar.
+    plain = ({k: v for k, v in rendered.items()
+              if not (kind == "automation" and k == "initial_state" and type(v) is bool)}
+             if isinstance(rendered, dict) else rendered)
+    if (not isinstance(rendered, dict) or not _plain(plain)
             or any(TEMPLATE.search(s) for s in _strings(rendered))
             or len(json.dumps(rendered, sort_keys=True, separators=(",", ":"),
                               ensure_ascii=False).encode("utf-8")) > MAX_BYTES):
@@ -239,7 +249,9 @@ def check_rendered(kind: str, object_id: str, rendered: Any) -> Plan:
 def _automation(a: dict) -> Plan:
     queued = a.get("mode") in ("queued", "parallel")
     _exact(a, {"id", "alias", "description", "mode", "triggers", "conditions", "actions"}
-           | ({"max"} if queued else set()))
+           | ({"max"} if queued else set()) | ({"initial_state"} if "initial_state" in a else set()))
+    if "initial_state" in a and not isinstance(a["initial_state"], bool):
+        raise _lint("initial_state")
     _text(a["alias"], 1, 100, "alias")
     _text(a["description"], 0, 500, "description")
     if a["mode"] not in MODES:
@@ -270,11 +282,68 @@ def _automation(a: dict) -> Plan:
             leaves += 1
     if leaves > 10:
         raise _lint("conditions")
-    if not isinstance(a["actions"], list) or not 1 <= len(a["actions"]) <= 20:
+    if not isinstance(a["actions"], list) or not a["actions"]:
         raise _lint("actions")
-    for i, x in enumerate(a["actions"]):
-        _action(x, f"actions[{i}]", plan)
+    first = a["actions"][0]
+    if isinstance(first, dict) and "choose" in first:
+        if len(a["actions"]) != 1:
+            raise _lint("actions")
+        _trigger_choices(first, len(a["triggers"]), leaves, plan)
+    else:
+        _sequence(a["actions"], "actions", plan)
     return plan
+
+
+def _trigger_choices(action: dict, trigger_count: int, leaves: int, plan: Plan) -> None:
+    path = "actions[0].choose"
+    choices = _exact(action, {"choose"}, path=path)["choose"]
+    if not isinstance(choices, list) or len(choices) != trigger_count or trigger_count < 2:
+        raise _lint(path)
+    steps = 0
+    for i, value in enumerate(choices):
+        p = f"{path}[{i}]"
+        choice = _exact(value, {"conditions", "sequence"}, path=p)
+        conditions, seq = choice["conditions"], choice["sequence"]
+        if not isinstance(conditions, list) or not 1 <= len(conditions) <= 11:
+            raise _lint(p + ".conditions")
+        if conditions[0] != {"condition": "trigger", "id": str(i)}:
+            raise _lint(p + ".conditions[0]")
+        leaves += len(conditions) - 1
+        if leaves > 10:
+            raise _lint(path)
+        for j, condition in enumerate(conditions[1:], start=1):
+            _condition(condition, f"{p}.conditions[{j}]", plan)
+        steps += _sequence(seq, p + ".sequence", plan)
+        if steps > 20 or all("delay" in step for step in seq):
+            raise _lint(p + ".sequence")
+
+
+def _sequence(seq, path: str, plan: Plan) -> int:
+    # The server may add a fixed Celsius guard immediately before a setpoint action.
+    # A signed payload still cannot make arbitrary action-time conditions.
+    if not isinstance(seq, list) or not 1 <= len(seq) <= 40:
+        raise _lint(path)
+    guard = None
+    count = 0
+    for i, step in enumerate(seq):
+        p = f"{path}[{i}]"
+        if isinstance(step, dict) and "condition" in step:
+            if guard is not None:
+                raise _lint(p)
+            guard = _exact(step, {"condition", "entity_id", "attribute", "state"}, path=p)
+            continue
+        _action(step, p, plan)
+        if step.get("action") == "climate.set_temperature":
+            if guard != {"condition": "state", "entity_id": step["target"]["entity_id"],
+                         "attribute": "temperature_unit", "state": "°C"}:
+                raise _lint(p)
+        elif guard is not None:
+            raise _lint(p)
+        guard = None
+        count += 1
+    if guard is not None or not 1 <= count <= 20:
+        raise _lint(path)
+    return count
 
 
 def _seconds(value, low: int, path: str) -> None:
@@ -384,13 +453,26 @@ def _action(x, p: str, plan: Plan) -> None:
         raise _lint(p + ".data")  # The renderer omits an empty data object.
     for key, value in data.items():
         bound = spec.get(key)
-        if bound is None or (value not in bound if isinstance(bound, list)
-                             else type(value) is not int or not bound[0] <= value <= bound[1]):
+        if bound is None or not _allowed_setting(bound, value):
             raise _lint(f"{p}.data.{key}")
-    if any(k not in data for k in required):
+    if any(k not in data for k in required) or {"rgb_color", "color_temp_kelvin"} <= data.keys():
         raise _lint(p + ".data")
+    if domain == "light" and data:
+        plan.lights.extend((entity, data, p) for entity in targets)
+    if domain == "climate":
+        value = data.get("temperature") if x["action"] == "climate.set_temperature" else data.get("hvac_mode")
+        for entity in targets:
+            plan.climate.append((entity, x["action"], value, p))
     if TIER_ORDER[tier] > TIER_ORDER[plan.service_tier]:
         plan.service_tier = tier
+
+
+def _allowed_setting(bound, value) -> bool:
+    if bound == "rgb":
+        return isinstance(value, list) and valid_rgb(value)
+    if isinstance(bound, list):
+        return value in bound
+    return type(value) is int and bound[0] <= value <= bound[1]
 
 
 def _scene(s: dict) -> Plan:
@@ -408,9 +490,13 @@ def _scene(s: dict) -> Plan:
         _exact(member, {"state"}, set(attributes), p)
         if member["state"] not in states:
             raise _lint(p + ".state")
-        for key, (low, high) in attributes.items():
-            if key in member:
-                _int(member[key], low, high, f"{p}.{key}")
+        for key, bound in attributes.items():
+            if key in member and not _allowed_setting(bound, member[key]):
+                raise _lint(f"{p}.{key}")
+        if "rgb_color" in member and ("color_temp_kelvin" in member or member["state"] != "on"):
+            raise _lint(p + ".rgb_color")
+        if entity.startswith("light.") and member["state"] == "on" and len(member) > 1:
+            plan.lights.append((entity, member, p))
         plan.targets.append((entity, p))
     return plan
 
@@ -427,12 +513,22 @@ def core(result: str, code: str | None, executed_at: int | None = None, *,
 class ConfigWriter:
     def __init__(self, ports: ConfigPorts, *, selection: frozenset, allowed: Callable[[str], bool],
                  live_tier: Callable[[str], str], max_tier: str, objects: dict,
-                 locks: dict | None = None, wall: Callable[[], float] = time.time) -> None:
+                 locks: dict | None = None, wall: Callable[[], float] = time.time,
+                 climate_allowed: Callable[[str, str, Any], bool] | None = None,
+                 light_allowed: Callable[[str, Mapping], bool] | None = None,
+                 manual_binding: Callable[[], dict] | None = None,
+                 manual_capable: Callable[[], bool] | None = None) -> None:
         self.ports = ports
         self.selection = selection
         self.allowed = allowed
         self.live_tier = live_tier
+        self.climate_allowed = climate_allowed
+        self.light_allowed = light_allowed
         self.max_tier = max_tier
+        self.manual_binding = manual_binding
+        self.manual_capable = manual_capable
+        self.manual_changed: Callable[[], None] | None = None
+        self.manual_settled: Callable[[], Awaitable] | None = None
         # Persisted: "kind:object_id" -> {present, entity_id, versions, [members, targets], [pending]}.
         self.objects = objects
         self.wall = wall
@@ -442,7 +538,7 @@ class ConfigWriter:
         self.broken: set = self.locks.setdefault("_broken", set())
 
     async def scene(self, entity_id: str) -> dict | None:
-        """A House in Step scene by its entity id, as Home Assistant has it now (S3.3b-3):
+        """A Iconic Home scene by its entity id, as Home Assistant has it now (S3.3b-3):
         {member entity_id: target}. None unless the record is settled, the registry still maps
         the object to this entity and the file entry is the version this connector wrote."""
         for key, record in list(self.objects.items()):
@@ -466,12 +562,44 @@ class ConfigWriter:
             return copy.deepcopy(dict(targets))
         return None
 
+    async def automation_review_required(self, enabled: Callable[[str], bool]) -> bool:
+        """Read managed rules locally, through the same lock as a config command."""
+        kind = "automation"
+        async with self.locks.setdefault(kind, asyncio.Lock()):
+            managed = {
+                key.removeprefix("automation:"): record
+                for key, record in self.objects.items()
+                if key.startswith("automation:") and (record.get("present") or "pending" in record)
+            }
+            if not managed:
+                return False
+
+            try:
+                _, entries = await self._read(kind)
+                for object_id, record in managed.items():
+                    versions = record.get("versions")
+                    if "pending" in record or not versions:
+                        return True
+                    index = self._find(entries, object_id)
+                    if index is None or version_of(entries[index]) != versions[-1]:
+                        return True
+                    entity_id = self.ports.entity_for(kind, object_id)
+                    if entity_id is None or not enabled(entity_id):
+                        return True
+            except (OSError, Refusal, TypeError, ValueError):
+                return True  # The local configuration cannot be verified.
+        return False
+
     def capable(self) -> bool:
         """Both editor files are loaded by Home Assistant (capabilities config.*)."""
         try:
             return all(self.ports.ready(kind) for kind in KINDS)
         except Exception:  # noqa: BLE001 - unknown means not capable
             return False
+
+    def rule_state_capable(self) -> bool:
+        """Advertised only with an actual state reader, never from file-write support alone."""
+        return self.capable() and callable(self.ports.automation_state)
 
     async def run(self, command: Mapping, started: Callable[[], Awaitable[None]]) -> dict:
         """One leased config command; returns the receipt core. ``started`` is awaited
@@ -487,13 +615,32 @@ class ConfigWriter:
             if not self.ports.ready(kind):
                 raise Refusal("refused", "local_policy")
             if action != "config.remove":
-                self._check_scope(check_rendered(kind, object_id, payload["rendered"]),
-                                  command["tier"])
+                if (kind == "automation" and "initial_state" in payload["rendered"]
+                        and not self.rule_state_capable()):
+                    raise Refusal("refused", "local_policy")
+                if "execution" in payload:
+                    from .managed_execution import validate, InvalidExecution
+                    if (kind != "automation" or self.manual_binding is None
+                            or self.manual_capable is None or not self.manual_capable()):
+                        raise Refusal("refused", "local_policy")
+                    try:
+                        plan = validate(payload["execution"], object_id, payload["rendered"],
+                                        self.manual_binding())
+                    except InvalidExecution as err:
+                        raise Refusal("refused", "local_policy") from err
+                    self._check_scope(plan, command["tier"])
+                    await self._check_execution_scenes(payload["execution"], command["tier"])
+                else:
+                    self._check_scope(check_rendered(kind, object_id, payload["rendered"]),
+                                      command["tier"])
             async with self.locks.setdefault(kind, asyncio.Lock()):
                 return await self._write(action, kind, object_id, payload, started)
         except Refusal as refusal:
             config = self._config(kind, object_id, None, None) if named else None
             return core(refusal.result, refusal.code, config=config, validation=refusal.validation)
+        finally:
+            if self.manual_settled is not None:
+                await self.manual_settled()
 
     @staticmethod
     def _payload(action, payload) -> None:
@@ -501,6 +648,8 @@ class ConfigWriter:
             raise Refusal("refused", "local_policy")
         keys = ({"kind", "object_id", "base_version"} if action == "config.remove"
                 else {"kind", "object_id", "base_version", "rendered", "version"})
+        if action != "config.remove" and "execution" in payload:
+            keys.add("execution")
         base = payload.get("base_version")
         if (set(payload) != keys or payload["kind"] not in KINDS
                 or not isinstance(payload["object_id"], str)
@@ -508,15 +657,71 @@ class ConfigWriter:
                 or not ((base is None and action != "config.remove")
                         or (isinstance(base, str) and HEX64.fullmatch(base)))):
             raise Refusal("refused", "local_policy")
+        if "execution" in payload and payload["kind"] != "automation":
+            raise Refusal("refused", "local_policy")
         if action != "config.remove" and payload["version"] != version_of(payload["rendered"]):
             raise Refusal("refused", "local_policy")  # The version is not the rendered config's.
+
+    async def _check_execution_scenes(self, execution: dict, tier: str) -> None:
+        for sealed in execution["scenes"]:
+            record = self.objects.get("scene:" + sealed["object_id"])
+            targets = await self.scene(sealed["entity_id"])
+            if (not record or targets is None or record.get("versions", [None])[-1] != sealed["version"]
+                    or version_of(targets) != version_of(sealed["rendered"]["entities"])):
+                raise Refusal("refused", "local_policy")
+            self._check_scope(check_rendered("scene", sealed["object_id"], sealed["rendered"]), tier)
+
+    async def verified_executions(self) -> tuple[dict, int]:
+        """Current owned native plans only. No cached file, entity or scene is authority.
+
+        A legacy or explicitly disabled plan is counted as unprotected. Any protected
+        plan that cannot be proved makes the whole protected report review_required.
+        This method has no write effects and is used again before every guarded step.
+        """
+        from .managed_execution import validate, InvalidExecution, digest
+        managed = {key.split(":", 1)[1]: value for key, value in self.objects.items()
+                   if key.startswith("automation:") and (value.get("present") or "pending" in value)}
+        if len(managed) > 1000:
+            raise Refusal("refused", "local_policy")
+        if not managed:
+            return {}, 0
+        _, entries = await self._read("automation")
+        result, unprotected = {}, 0
+        for object_id, record in managed.items():
+            versions = record.get("versions")
+            execution = record.get("executions", {}).get(versions[-1]) if versions else None
+            if execution is None:
+                # An interrupted guarded write is never quietly labelled legacy.
+                if record.get("pending", {}).get("execution") is not None:
+                    raise Refusal("refused", "local_policy")
+                unprotected += 1
+                continue
+            index = self._find(entries, object_id)
+            entity = self.ports.entity_for("automation", object_id)
+            if ("pending" in record or not record.get("present") or index is None or entity is None
+                    or record.get("entity_id") != entity
+                    or version_of(entries[index]) != versions[-1]
+                    or self.manual_binding is None):
+                raise Refusal("refused", "local_policy")
+            try:
+                plan = validate(execution, object_id, entries[index], self.manual_binding())
+            except InvalidExecution as err:
+                raise Refusal("refused", "local_policy") from err
+            self._check_scope(plan, self.max_tier)
+            await self._check_execution_scenes(execution, self.max_tier)
+            result[object_id] = {"entity_id": entity, "version": versions[-1],
+                                 "execution_sha256": digest(execution),
+                                 "execution": copy.deepcopy(execution)}
+            if not execution["policy"]["enabled"]:
+                unprotected += 1
+        return result, unprotected
 
     def _check_scope(self, plan: Plan, tier: str) -> None:
         for entity, path in plan.read + plan.targets:
             if entity not in self.selection or not self.allowed(entity):
                 raise Refusal("refused", "unsupported_entity",
                               [{"path": _path(path), "code": "unsupported_entity",
-                                "message": "Not shared with House in Step."}])
+                                "message": "Not shared with Iconic Home."}])
         if TIER_ORDER[plan.service_tier] > TIER_ORDER.get(tier, 0):
             raise Refusal("refused", "tier_mismatch")
         for entity, path in plan.targets:
@@ -525,19 +730,30 @@ class ConfigWriter:
                 raise Refusal("refused", "tier_mismatch",
                               [{"path": _path(path), "code": "tier_mismatch",
                                 "message": "Needs a higher approval level."}])
+        for entity, service, value, path in plan.climate:
+            if self.climate_allowed is None or not self.climate_allowed(entity, service, value):
+                raise Refusal("refused", "unsupported_entity",
+                              [{"path": _path(path), "code": "unsupported_entity",
+                                "message": "Check the thermostat unit, supported settings and range."}])
+        for entity, settings, path in plan.lights:
+            allowed = self.light_allowed(entity, settings) if self.light_allowed else "rgb_color" not in settings
+            if not allowed:
+                raise Refusal("refused", "unsupported_entity",
+                              [{"path": _path(path), "code": "unsupported_entity",
+                                "message": "Check the light's supported settings and range."}])
         managed = {o.get("entity_id"): o for key, o in self.objects.items()
                    if key.startswith("scene:") and o.get("present")}
         for entity, path in plan.scenes:
             if entity not in managed:
                 raise Refusal("refused", "unsupported_entity",
                               [{"path": _path(path), "code": "unsupported_entity",
-                                "message": "Not a House in Step scene."}])
+                                "message": "Not a Iconic Home scene."}])
             # Activating a scene acts on its members: the same checks, at this command's tier.
             members = managed[entity].get("members")
             if not members:
                 raise Refusal("refused", "unsupported_entity",
                               [{"path": _path(path), "code": "unsupported_entity",
-                                "message": "Not a House in Step scene."}])  # Members unknown: not checkable.
+                                "message": "Not a Iconic Home scene."}])  # Members unknown: not checkable.
             self._check_scope(Plan([], [(m, path) for m in members], "T1", []), tier)
 
     async def _read(self, kind: str) -> tuple[str | None, list]:
@@ -576,6 +792,11 @@ class ConfigWriter:
         versions = [v for v in record.get("versions", []) if v != version]
         if version == pending.get("version") or len(versions) < len(record.get("versions", [])):
             record["versions"] = (versions + [version])[-HISTORY_MAX:]
+            if version == pending.get("version") and pending.get("execution") is not None:
+                record.setdefault("executions", {})[version] = copy.deepcopy(pending["execution"])
+            if record.get("executions"):
+                record["executions"] = {v: e for v, e in record["executions"].items()
+                                        if v in record["versions"]}
 
     async def _write(self, action, kind, object_id, payload, started) -> dict:
         if kind in self.broken:
@@ -599,6 +820,12 @@ class ConfigWriter:
                 record is None or payload["version"] not in record.get("versions", [])
                 or payload["version"] == current):
             raise Refusal("refused", "local_policy")  # Not a version this connector wrote here.
+        if (kind == "automation" and action != "config.remove" and "execution" not in payload
+                and record and record.get("executions")):
+            raise Refusal("refused", "local_policy")  # No legacy rollback can remove the guard.
+        if (kind == "automation" and action != "config.remove" and index is not None
+                and "initial_state" in entries[index] and "initial_state" not in payload["rendered"]):
+            raise Refusal("refused", "local_policy")  # A legacy payload cannot silently erase an explicit pause.
         if action != "config.remove":
             try:
                 await self.ports.validate(kind, object_id, copy.deepcopy(payload["rendered"]))
@@ -614,7 +841,12 @@ class ConfigWriter:
         new_text = self.ports.dump(updated)
         await self.ports.backup(kind, text)
         before = dict(record or {"present": False, "entity_id": None, "versions": []})
-        self.objects[key] = dict(before, pending={"action": action, "version": payload.get("version")})
+        pending = {"action": action, "version": payload.get("version")}
+        if "execution" in payload:
+            pending["execution"] = copy.deepcopy(payload["execution"])
+        if self.manual_changed is not None:
+            self.manual_changed()  # Close old runs synchronously, before the first file effect.
+        self.objects[key] = dict(before, pending=pending)
         await started()  # Durable "started" and the intent (same store) before any effect.
         # Shielded: a cancel (entry reload, shutdown) never stops a write between swap and restore,
         # and the caller keeps the file lock until the write has finished.
@@ -654,9 +886,12 @@ class ConfigWriter:
                                                before)
             else:
                 entity = await self._entity(kind, object_id) if version_after is not None else None
-                if entity is None:
-                    return await self._restore(kind, object_id, text, "not_found", None, entity_before,
-                                               before)
+                if entity is None or version_after != payload["version"]:
+                    return await self._restore(kind, object_id, text, "not_found" if entity is None else "ha_error",
+                                               None, entity_before, before)
+                if (kind == "automation" and "initial_state" in payload["rendered"]
+                        and not await self._rule_state(entity, payload["rendered"]["initial_state"])):
+                    return await self._restore(kind, object_id, text, "ha_error", None, entity_before, before)
         except Exception as err:  # noqa: BLE001 - reload, read-back or registry failed
             return await self._restore(kind, object_id, text, "ha_error", err, entity_before, before)
         if action == "config.remove":
@@ -676,6 +911,12 @@ class ConfigWriter:
         versions = [v for v in before.get("versions", []) if v != version_after]
         record = {"present": True, "entity_id": entity,
                   "versions": (versions + [version_after])[-HISTORY_MAX:]}
+        if kind == "automation":
+            executions = dict(before.get("executions", {}))
+            if "execution" in payload:
+                executions[version_after] = copy.deepcopy(payload["execution"])
+            if executions:
+                record["executions"] = {v: e for v, e in executions.items() if v in record["versions"]}
         if kind == "scene":
             record["members"] = sorted(payload["rendered"]["entities"])
             record["targets"] = copy.deepcopy(payload["rendered"]["entities"])  # For scene.turn_on (S3.3b-3).
@@ -695,6 +936,17 @@ class ConfigWriter:
                 await (self.ports.sleep or asyncio.sleep)(ENTITY_EVERY)
         return None
 
+    async def _rule_state(self, entity: str, enabled: bool) -> bool:
+        expected = "on" if enabled else "off"
+        if not callable(self.ports.automation_state):
+            return False
+        for attempt in range(ENTITY_WAIT):
+            if self.ports.automation_state(entity) == expected:
+                return True
+            if attempt + 1 < ENTITY_WAIT:
+                await (self.ports.sleep or asyncio.sleep)(ENTITY_EVERY)
+        return False
+
     async def _restore(self, kind, object_id, text, code, err, entity, before) -> dict:
         """Put the previous file back and reload; report what Home Assistant shows then."""
         version = None
@@ -705,10 +957,14 @@ class ConfigWriter:
             _, entries = await self._read(kind)
             index = self._find(entries, object_id)
             version = version_of(entries[index]) if index is not None else None
+            if kind == "automation" and index is not None and "initial_state" in entries[index]:
+                restored_entity = await self._entity(kind, object_id)
+                if restored_entity is None or not await self._rule_state(restored_entity, entries[index]["initial_state"]):
+                    raise RuntimeError("restored rule state not verified")
         except Exception:  # noqa: BLE001 - the backup store still holds the previous content
             self.broken.add(kind)  # The intent stays pending; the next start reads the file.
             self._log(f"could not apply {kind} {object_id}{reason} nor restore its file; "
-                      "the previous content is in the House in Step backup. House in Step makes no further "
+                      "the previous content is in the Iconic Home backup. Iconic Home makes no further "
                       f"{kind} changes until Home Assistant restarts after the file is fixed", entity)
         else:
             self.objects[f"{kind}:{object_id}"] = before
@@ -728,6 +984,6 @@ class ConfigWriter:
 
     def _log(self, text: str, entity: str | None) -> None:
         try:
-            self.ports.logbook(f"House in Step {text}.", entity)
+            self.ports.logbook(f"Iconic Home {text}.", entity)
         except Exception:  # noqa: BLE001 - the logbook never decides an outcome
             pass

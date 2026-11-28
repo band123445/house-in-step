@@ -245,7 +245,7 @@ def build_home_model(state: Mapping, operation_id: str, observed_at: int, policy
         link = model.link(item["entity_id"])
         entities.append(project_entity(item, states.get(item["entity_id"]), link))
     return {"protocol": PROTOCOL_V2, "installation_id": state["installation_id"],
-            "generation": state["generation"], "selection_revision": 1,
+            "generation": state["generation"], "selection_revision": state["selection_revision"],
             "selection_hash": state["selection_hash"], "operation_id": operation_id,
             "observed_at": observed_at, "policy_hash": policy_hash,
             "connector": dict(connector, capabilities=list(connector["capabilities"])),

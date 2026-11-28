@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import math
-from typing import Any, Mapping
+from typing import Any, Callable, Collection, Mapping
 
 import aiohttp
 from homeassistant.const import __version__ as HA_VERSION
@@ -21,6 +21,7 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 
 from .client import TransportError
@@ -30,6 +31,7 @@ from .const import (
     ISSUE_CONNECTION_CONFLICT,
     ISSUE_CONNECTION_REVOKED,
     ISSUE_CONSENT_RENEWAL,
+    ISSUE_MANAGED_AUTOMATION_REVIEW,
     ISSUE_HA_VERSION_UNSUPPORTED,
     ISSUE_PAIRING_NOT_CONFIRMED,
     ISSUE_SCOPE_REQUIRES_REPAIR,
@@ -38,6 +40,7 @@ from .const import (
     TITLE,
 )
 from .executor import RAW_ATTRIBUTES
+from .light_settings import valid_rgb
 from .home_model import AreaInfo, DeviceInfo, EntityLink, FloorInfo, HomeView, LabelInfo
 from .policy import Candidate, security_category
 from .protocol_v2 import POLICY
@@ -90,11 +93,14 @@ def make_store(hass: HomeAssistant, key: str) -> Store:
 
 
 @callback
-def collect_candidates(hass: HomeAssistant) -> list[Candidate]:
+def collect_candidates(hass: HomeAssistant, entity_ids: list[str] | None = None) -> list[Candidate]:
     entities = er.async_get(hass)
     devices = dr.async_get(hass)
     result = []
-    for state in hass.states.async_all():
+    states = hass.states.async_all() if entity_ids is None else read_states(hass, entity_ids).values()
+    for state in states:
+        if state is None:
+            continue
         entry = entities.async_get(state.entity_id)
         area_id, disabled, hidden, category = None, False, False, None
         if entry is not None:
@@ -224,9 +230,39 @@ def read_raw_state(hass: HomeAssistant, entity_id: str) -> dict | None:
         value = state.attributes.get(key)
         if key == "color_mode" and value is not None:
             attributes[key] = str(getattr(value, "value", value))  # Compared for Undo only.
+        elif key == "rgb_color" and valid_rgb(value):
+            attributes[key] = list(value)
         elif isinstance(value, bool) or (isinstance(value, (int, float)) and math.isfinite(value)):
             attributes[key] = value
+    if entity_id.startswith("light."):
+        modes = state.attributes.get("supported_color_modes")
+        if isinstance(modes, (set, frozenset, list, tuple)):
+            attributes["supported_color_modes"] = sorted(str(getattr(mode, "value", mode)) for mode in modes)
+        for key in ("min_color_temp_kelvin", "max_color_temp_kelvin", "supported_features"):
+            value = state.attributes.get(key)
+            if isinstance(value, int) and not isinstance(value, bool):
+                attributes[key] = int(value)
     return {"entity_id": entity_id, "state": str(state.state), "attributes": attributes}
+
+
+@callback
+def climate_allows(hass: HomeAssistant, entity_id: str, action: str, value) -> bool:
+    state = hass.states.get(entity_id)
+    if state is None or state.state in ("unavailable", "unknown"):
+        return False
+    attrs = state.attributes
+    if hass.config.units.temperature_unit != "°C" or attrs.get("temperature_unit") != "°C":
+        return False
+    if action == "climate.set_hvac_mode":
+        modes = attrs.get("hvac_modes")
+        return value in ("heat", "auto") and isinstance(modes, (list, tuple)) and value in modes
+    low, high = attrs.get("min_temp"), attrs.get("max_temp")
+    features = attrs.get("supported_features")
+    # The target-temperature capability is bit 1 (ClimateEntityFeature.TARGET_TEMPERATURE).
+    return (action == "climate.set_temperature" and isinstance(features, int) and features & 1 == 1
+            and type(value) is int and 7 <= value <= 28
+            and type(low) in (float, int) and type(high) in (float, int)
+            and math.isfinite(low) and math.isfinite(high) and low <= value <= high)
 
 
 def _base_tier(domain: str, device_class) -> str:
@@ -270,10 +306,15 @@ def live_tier(hass: HomeAssistant, entity_id: str) -> str:
                                                  include_disabled_entities=True):
             if _base_tier(other.domain, device_class(other.entity_id, other)) != "T3":
                 continue
-            if (tier == "T1" and other.platform == entry.platform
-                    and other.domain in {"button", "number", "update"}
-                    and other.entity_category in {"config", "diagnostic"}):
-                continue
+            if tier == "T1" and other.platform == entry.platform:
+                if (other.domain in {"button", "number", "update"}
+                        and other.entity_category in {"config", "diagnostic"}):
+                    continue
+                # Matter and ZHA expose power-on behaviour as a configuration select.
+                if (other.domain == "select" and other.entity_category == "config"
+                        and entry.platform in {"matter", "zha"} and entry.config_entry_id
+                        and other.config_entry_id == entry.config_entry_id):
+                    continue
             return "T3"
     return tier
 
@@ -299,11 +340,24 @@ def _switch_as_x_sources(hass: HomeAssistant) -> set[str]:
     return sources
 
 
-async def call_service(hass: HomeAssistant, domain: str, service: str, data: dict) -> None:
+def watch_state(hass: HomeAssistant, ids: Collection[str], changed: Callable[[], None],
+                *, state_only: bool = False) -> Callable[[], None]:
+    """Wake only for the selected entities. Attribute changes matter for command confirmation."""
+    @callback
+    def on_change(event) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        if not state_only or old is None or new is None or old.state != new.state:
+            changed()
+
+    return async_track_state_change_event(hass, ids, on_change)
+
+
+async def call_service(hass: HomeAssistant, domain: str, service: str, data: dict, *,
+                       context: Context | None = None) -> None:
     """One T1 service call, blocking until Home Assistant handled it; raises on refusal."""
     service_data = {k: v for k, v in data.items() if k != "entity_id"}
     await hass.services.async_call(domain, service, service_data, blocking=True,
-                                   context=Context(), target={"entity_id": list(data["entity_id"])})
+                                   context=context if context is not None else Context(), target={"entity_id": list(data["entity_id"])})
 
 
 ISSUE_SEVERITY = {
@@ -314,6 +368,7 @@ ISSUE_SEVERITY = {
     ISSUE_SCOPE_WIDENED: "warning",
     ISSUE_CONNECTION_CONFLICT: "error",
     ISSUE_CONSENT_RENEWAL: "warning",
+    ISSUE_MANAGED_AUTOMATION_REVIEW: "warning",
 }
 
 

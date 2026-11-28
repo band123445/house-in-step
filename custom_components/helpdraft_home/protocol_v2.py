@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from .light_settings import KELVIN_BOUNDS, RGB_CAPABILITY
 from .protocol import (
     INT_MAX,
     UNIT_VALUES,
@@ -44,7 +45,7 @@ BODY_LIMITS = {"claim": LIMITS["claim_body_bytes"], "inventory": LIMITS["invento
 RESPONSE_LIMIT = LIMITS["claim_body_bytes"]
 # A leased config.* command nests a rendered automation inside the poll envelope
 # (data.command.payload.rendered.conditions[i].conditions[j].weekday[k] is level 10).
-RESPONSE_DEPTH = 12
+RESPONSE_DEPTH = 16  # A sealed execution.source adds nesting to trigger branches.
 CAPABILITIES = ["inventory.read"]  # What a 2.0 server accepts (the fallback report).
 CAPABILITIES_21 = frozenset(POLICY_21["capabilities"])
 # wire 2.1.1: domains a live T1 mask may mark executable (the domains of the T1 services).
@@ -146,11 +147,31 @@ def control_mask(selected, security_opt_in: bool, live_t1: Callable[[str], bool]
 
 def status_control(value, selected, security_opt_in: bool) -> dict:
     """The server's check of a status ``control`` block (§10b)."""
-    exact(value, {"t1"})
+    has_lights = isinstance(value, dict) and "lights" in value
+    exact(value, {"t1", "lights"} if has_lights else {"t1"})
     mask, chosen = value["t1"], selection(selected, security_opt_in)
     if (not isinstance(mask, str) or not re.fullmatch(r"[01]{1,500}", mask) or len(mask) != len(chosen)
             or any(bit == "1" and item["domain"] not in LIVE_DOMAINS for bit, item in zip(mask, chosen))):
         raise Fault("payload_invalid")
+    if has_lights:
+        records = value["lights"]
+        if not isinstance(records, list) or len(records) > len(chosen):
+            raise Fault("payload_invalid")
+        previous = -1
+        for row in records:
+            if not isinstance(row, list) or len(row) not in (2, 4):
+                raise Fault("payload_invalid")
+            index, flags = row[:2]
+            if (type(index) is not int or not previous < index < len(chosen)
+                    or mask[index] != "1" or chosen[index]["domain"] != "light"
+                    or type(flags) is not int or flags not in (0, 1, 3)):
+                raise Fault("payload_invalid")
+            if len(row) == 4:
+                low, high = row[2:]
+                if (not flags or type(low) is not int or type(high) is not int
+                        or not KELVIN_BOUNDS[0] <= low <= high <= KELVIN_BOUNDS[1]):
+                    raise Fault("payload_invalid")
+            previous = index
     return value
 
 
@@ -186,6 +207,57 @@ def uuid(value, nullable=False):
 
 
 # -- requests ----------------------------------------------------------------
+DISCOVERY_MAX_CANDIDATES = 48
+SELECTION_REVISION_MAX = 2_147_483_647
+
+
+def validate_discovery_request(value):
+    if not isinstance(value, dict):
+        raise Fault("payload_invalid")
+    if "candidates" not in value:
+        exact(value, {"approval_id", "selection_hash"})
+        uuid(value["approval_id"])
+        digest(value["selection_hash"])
+        return
+    exact(value, {"candidates"})
+    candidates = value["candidates"]
+    if not isinstance(candidates, list) or len(candidates) > DISCOVERY_MAX_CANDIDATES:
+        raise Fault("payload_invalid")
+    entities = []
+    for item in candidates:
+        exact(item, {"entity_id", "domain", "device_class", "name", "area_name"})
+        if any(item[key] is not None and not label_ok(item[key]) for key in ("name", "area_name")):
+            raise Fault("payload_invalid")
+        entities.append({key: item[key] for key in ("entity_id", "domain", "device_class")})
+    if entities and selection(entities, False) != entities:
+        raise Fault("payload_invalid")
+
+
+def live_states_for(item) -> list[str]:
+    """Only ordinary, discrete states are eligible for the foreground display."""
+    if item["domain"] in ("sensor", "binary_sensor") or security_category(
+            item["domain"], item["device_class"]) is not None:
+        return []
+    states = POLICY["domains"][item["domain"]]["states"]
+    return states + ["unknown", "unavailable"] if isinstance(states, list) else []
+
+
+def validate_live_states(value, selected):
+    if value is None:
+        return
+    if not isinstance(value, list) or len(value) > len(selected):
+        raise Fault("payload_invalid")
+    previous = -1
+    for row in value:
+        if not isinstance(row, list) or len(row) != 2:
+            raise Fault("payload_invalid")
+        index, state = row
+        if (type(index) is not int or not previous < index < len(selected)
+                or state not in live_states_for(selected[index])):
+            raise Fault("payload_invalid")
+        previous = index
+
+
 def validate_request(route, value, selected, security_opt_in):
     exact(value, {"protocol", "request_id", "installation_id", "generation", "key_id", "sequence",
                   "issued_at", "expires_at", "selection_revision", "selection_hash", "action",
@@ -200,14 +272,14 @@ def validate_request(route, value, selected, security_opt_in):
     integer(value["last_server_sequence"], 0)
     integer(value["issued_at"], 1)
     integer(value["expires_at"], value["issued_at"] + 1, value["issued_at"] + 30)
-    if value["selection_revision"] != 1 or type(value["selection_revision"]) is not int:
-        raise Fault("payload_invalid")
+    integer(value["selection_revision"], 1, SELECTION_REVISION_MAX)
     if value["selection_hash"] != selection_hash(selected, security_opt_in):
         raise Fault("conflict")
     payload = value["payload"]
     if route == "claim":
         if (value["installation_id"] is not None or type(value["generation"]) is not int
-                or value["generation"] != 0 or value["last_server_sequence"] != 0):
+                or value["generation"] != 0 or value["last_server_sequence"] != 0
+                or value["selection_revision"] != 1):
             raise Fault("payload_invalid")
         exact(payload, {"pairing_code", "public_key", "selection", "security_opt_in", "connector"})
         if payload["selection"] != selection(selected, security_opt_in):
@@ -227,9 +299,12 @@ def validate_request(route, value, selected, security_opt_in):
             raise Fault("payload_invalid")
         unb64(payload["challenge_nonce"], 32)
     elif route == "poll":
-        exact(payload, {"connector_instance_id", "last_operation_id"})
+        optional = {"live"} if isinstance(payload, dict) and "live" in payload else set()
+        exact(payload, {"connector_instance_id", "last_operation_id"} | optional)
         uuid(payload["connector_instance_id"])
         uuid(payload["last_operation_id"], nullable=True)
+        if optional:
+            validate_live_states(payload["live"], selected)
     elif route == "inventory":
         exact(payload, {"operation_id", "lease_id", "snapshot"})
         uuid(payload["operation_id"])
@@ -244,15 +319,31 @@ def validate_request(route, value, selected, security_opt_in):
             raise Fault("conflict")
     elif route == "status":
         control = "control" in payload
-        exact(payload, {"operation_id", "connector_state", "connector"} | ({"control"} if control else set()))
+        fields = {"operation_id", "connector_state", "connector"}
+        if isinstance(payload, dict):
+            fields.update(payload.keys() & {"control", "discovery", "guardian", "manual_priority"})
+        exact(payload, fields)
         uuid(payload["operation_id"], nullable=True)
         if payload["connector_state"] not in CONNECTOR_STATES:
             raise Fault("payload_invalid")
         connector(payload["connector"])
         if control:
-            if "control.t1" not in payload["connector"]["capabilities"]:
+            capabilities = payload["connector"]["capabilities"]
+            normalized = status_control(payload["control"], selected, security_opt_in)
+            if "control.t1" not in capabilities or "lights" in normalized and RGB_CAPABILITY not in capabilities:
                 raise Fault("payload_invalid")
-            status_control(payload["control"], selected, security_opt_in)
+        if "manual_priority" in payload:
+            from .managed_execution import CAPABILITY, status_valid, InvalidExecution
+            if CAPABILITY not in payload["connector"]["capabilities"]:
+                raise Fault("payload_invalid")
+            try:
+                status_valid(payload["manual_priority"], len(selection(selected, security_opt_in)))
+            except InvalidExecution as err:
+                raise Fault("payload_invalid") from err
+        if "discovery" in payload:
+            if payload["connector_state"] != "idle" or payload["operation_id"] is not None:
+                raise Fault("payload_invalid")
+            validate_discovery_request(payload["discovery"])
     elif route == "disconnect":
         exact(payload, {"reason"})
         if payload["reason"] != "local_owner_withdrawal":
@@ -421,7 +512,9 @@ def validate_response(route, value, request):
     if route != "claim" and (value["installation_id"] != request["installation_id"]
                              or value["generation"] != request["generation"]):
         raise Fault("conflict")
-    if value["selection_revision"] != 1 or value["selection_hash"] != request["selection_hash"]:
+    integer(value["selection_revision"], 1, SELECTION_REVISION_MAX)
+    if (value["selection_revision"] != request["selection_revision"]
+            or value["selection_hash"] != request["selection_hash"]):
         raise Fault("conflict")
     if not isinstance(data, dict):
         raise Fault("payload_invalid")
@@ -455,7 +548,10 @@ def validate_response(route, value, request):
             raise Fault("conflict")
         integer(data["expires_at"], issued + 1)
     elif route == "poll":
-        exact(data, {"connection_state", "lease", "command", "next_poll_after"})
+        optional = {"live"} if "live" in request["payload"] and isinstance(data, dict) and "live" in data else set()
+        exact(data, {"connection_state", "lease", "command", "next_poll_after"} | optional)
+        if optional and type(data["live"]) is not bool:
+            raise Fault("payload_invalid")
         integer(data["next_poll_after"], LIMITS["next_poll_after_min"], LIMITS["next_poll_after_max"])
         if data["connection_state"] not in ("active", "pending"):
             raise Fault("payload_invalid")
@@ -471,11 +567,34 @@ def validate_response(route, value, request):
                 or data["result"] not in ("accepted", "partial")):
             raise Fault("conflict")
     elif route == "status":
-        exact(data, {"operation_id", "operation_state"})
+        discovery = request["payload"].get("discovery")
+        guardian = request["payload"].get("guardian")
+        fields = {"operation_id", "operation_state"}
+        extra_fields = set()
+        if discovery is not None and "discovery" in data:
+            extra_fields.add("discovery")
+        if guardian is not None and "guardian" in data:
+            extra_fields.add("guardian")
+        exact(data, fields | extra_fields)
         if (data["operation_id"] != request["payload"]["operation_id"]
                 or data["operation_state"] not in ("accepted", "conflict", "expired", "partial",
                                                    "pending", "reading", None)):
             raise Fault("conflict")
+        report = data.get("discovery")
+        if discovery is not None and "approval_id" in discovery:
+            exact(report, {"approval_id", "selection_revision", "selection_hash"})
+            if (report["approval_id"] != discovery["approval_id"]
+                    or integer(report["selection_revision"], 2, SELECTION_REVISION_MAX)
+                    != request["selection_revision"] + 1
+                    or report["selection_hash"] != discovery["selection_hash"]
+                    or value["server_sequence"] != request["sequence"]):
+                raise Fault("conflict")
+        elif report is not None:
+            exact(report, {"approval_id", "entities"})
+            uuid(report["approval_id"])
+            if (selection(report["entities"], False) != report["entities"]
+                    or len(report["entities"]) > DISCOVERY_MAX_CANDIDATES):
+                raise Fault("payload_invalid")
     elif route == "disconnect":
         exact(data, {"connection_state"})
         if data["connection_state"] != "revoked":
@@ -594,8 +713,7 @@ def validate_snapshot(value, selected, security_opt_in: bool) -> None:
     integer(value["generation"], 1, INT_MAX)
     integer(value["observed_at"], 1)
     digest(value["policy_hash"])
-    if value["selection_revision"] != 1:
-        _bad()
+    integer(value["selection_revision"], 1, SELECTION_REVISION_MAX)
     if digest(value["selection_hash"]) != selection_hash(selected, security_opt_in):
         raise Fault("conflict")
     connector(value["connector"])

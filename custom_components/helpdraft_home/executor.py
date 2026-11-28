@@ -20,7 +20,7 @@ template lock answers OK to a wrong PIN). Receipt records follow the policy
 ``receipt_attributes`` at the command's sharing level. Nothing here imports
 Home Assistant; the HA glue injects the ports.
 
-``scene.turn_on`` (S3.3b-3) activates a House in Step scene this connector wrote:
+``scene.turn_on`` (S3.3b-3) activates a Iconic Home scene this connector wrote:
 points 4 and 5 apply to its members, which the receipt lists and which are
 observed against the scene's own targets; Undo restores them.
 
@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Mapping
 
 from .config_writer import ConfigWriter
+from .light_settings import matching_color, supports as supports_light, valid_rgb
 from .protocol_v2 import POLICY_21, RECORD_STATE
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,10 +57,10 @@ NO_UNDO_DOMAINS = frozenset(POLICY_21["no_undo_domains"])
 RECEIPT_ATTRIBUTES: dict[str, dict] = POLICY_21["receipt_attributes"]
 # Raw attributes kept from Home Assistant (JSON-safe) and compared for Undo.
 RAW_ATTRIBUTES = ("brightness", "color_temp_kelvin", "percentage", "volume_level", "is_volume_muted",
-                  "color_mode")
+                  "color_mode", "rgb_color")
 REQUIRED_DATA = {"media_player.volume_set": ("volume_pct",)}
 UNDO_SLACK = 20  # s past the policy undo window (clock skew, poll cadence)
-# Light colour modes whose state Undo restores completely (brightness and colour temperature).
+# Light modes whose state Undo can restore from the saved brightness, kelvin or RGB.
 RESTORABLE_COLOR_MODES = (None, "onoff", "brightness", "color_temp")
 
 
@@ -76,6 +77,8 @@ class ExecutorPorts:
     logbook: Callable[[str, str | None], None]
     persist: Callable[[], Any]                 # save the journal now (awaited when awaitable)
     sleep: Callable[[float], Awaitable[None]] | None = None
+    watch_state: Callable[[list[str], Callable[[], None]], Callable[[], None]] | None = None
+    manual_intent: Callable[[list[str]], Awaitable[None]] | None = None
 
 
 @dataclass
@@ -118,6 +121,8 @@ def wire_record(record: Mapping | None, sharing_level: str) -> dict | None:
 
 
 def _bounded(rule: Mapping, value) -> bool:
+    if rule.get("type") == "rgb":
+        return isinstance(value, list) and valid_rgb(value)
     return (rule.get("type") == "integer" and type(value) is int
             and rule["minimum"] <= value <= rule["maximum"])
 
@@ -141,7 +146,8 @@ def expected(domain: str, service: str, data: Mapping):
                     and abs(a["color_temp_kelvin"] - data["color_temp_kelvin"])
                     <= max(50, data["color_temp_kelvin"] * 0.03)):
                 return False
-            return True
+            return ("rgb_color" not in data
+                    or matching_color(data["rgb_color"], a.get("rgb_color")))
         return light
     if domain == "fan" and service == "turn_on":
         if "percentage" in data:
@@ -174,6 +180,7 @@ class Executor:
         self.policy = policy
         self.ports = ports
         self.journal = journal  # persisted: command_id -> entry
+        self._execution = asyncio.Lock()
         self.wall = wall
         self.config = config    # None: every config command is refused (local_policy).
         self.running = True
@@ -221,26 +228,30 @@ class Executor:
         return receipt
 
     # -- execution -----------------------------------------------------------
-    async def execute(self, command: Mapping, timeout: float = CALL_TIMEOUT) -> dict:
+    async def execute(self, command: Mapping, timeout: float = CALL_TIMEOUT, *,
+                      effect_budget: Callable[[], float] | None = None) -> dict:
         """One leased control.t1 command; returns the receipt core
         ``{result, code, executed_at, state_before, state_after}``. Never raises:
-        an unexpected error is a receipt too, so the polling loop goes on."""
-        try:
-            return await self._execute(command, timeout)
-        except Exception:  # noqa: BLE001
-            _LOGGER.exception("House in Step could not handle a command")
-            entry = self.journal.get(command.get("command_id"))
-            receipt = (self._result("failed", "unknown_outcome") if entry and entry.get("started")
-                       else self._result("refused", "local_policy"))
-            if entry is not None and entry.get("receipt") is None:
-                entry["receipt"] = receipt
-                try:
-                    await self._save()
-                except Exception:  # noqa: BLE001 - the receipt still goes out
-                    pass
-            return receipt
+        an unexpected error is a receipt too, so the polling loop goes on.
+        A caller may bound the start of a single service effect after journal persistence."""
+        async with self._execution:
+            try:
+                return await self._execute(command, timeout, effect_budget)
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Iconic Home could not handle a command")
+                entry = self.journal.get(command.get("command_id"))
+                receipt = (self._result("failed", "unknown_outcome") if entry and entry.get("started")
+                           else self._result("refused", "local_policy"))
+                if entry is not None and entry.get("receipt") is None:
+                    entry["receipt"] = receipt
+                    try:
+                        await self._save()
+                    except Exception:  # noqa: BLE001 - the receipt still goes out
+                        pass
+                return receipt
 
-    async def _execute(self, command: Mapping, timeout: float) -> dict:
+    async def _execute(self, command: Mapping, timeout: float,
+                       effect_budget: Callable[[], float] | None) -> dict:
         command_id, payload = command["command_id"], command["payload"]
         sharing = command.get("sharing_level", "basic")
         digest = canonical_sha256(payload)
@@ -258,6 +269,8 @@ class Executor:
         self.prune()
         self.journal[command_id] = {"payload_sha256": digest, "at": self.wall(), "receipt": None}
         if command.get("action", "control.t1") != "control.t1":
+            if effect_budget is not None:
+                return await self._finish(command_id, self._result("refused", "local_policy"))
             return await self._finish(command_id, await self._config_command(command))
         try:
             if not self.running:
@@ -274,14 +287,26 @@ class Executor:
                                                  else self._plan(payload, scene))
         except Refusal as refusal:
             return await self._finish(command_id, self._result(refusal.result, refusal.code))
+        if effect_budget is not None and len(calls) != 1:
+            return await self._finish(command_id, self._result("refused", "local_policy"))
+        if self.ports.manual_intent is not None:
+            await self.ports.manual_intent(entities)  # Durable local priority, after dedup and policy.
         before = [self.ports.read_state(e) for e in entities]
         self.journal[command_id]["started"] = True
         await self._save()  # Durable "started" before any effect.
         executed_at = int(self.wall())
         try:
             for domain, service, data in calls:
-                await asyncio.wait_for(self.ports.call_service(domain, service, data),
-                                       timeout=max(0.5, timeout))
+                if effect_budget is None:
+                    await asyncio.wait_for(self.ports.call_service(domain, service, data),
+                                           timeout=max(0.5, timeout))
+                    continue
+                budget = min(timeout, effect_budget())
+                if not self.running or not self.policy.writes_enabled or budget <= 0.5:
+                    return await self._finish(command_id, self._result("refused", "local_policy"),
+                                              {"started": False})
+                async with asyncio.timeout(budget):
+                    await self.ports.call_service(domain, service, data)
         except asyncio.TimeoutError:
             return await self._finish(command_id, self._ran("failed", "timeout", executed_at, before,
                                                       entities, sharing))
@@ -332,7 +357,7 @@ class Executor:
 
     def _log(self, text: str, entities: list[str]) -> None:
         for entity in entities or [None]:
-            self.ports.logbook(f"House in Step {text}.", entity)
+            self.ports.logbook(f"Iconic Home {text}.", entity)
 
     def _plan(self, payload, scene=None):
         if (not isinstance(payload, Mapping) or set(payload) != {"entity_ids", "service", "data"}
@@ -347,20 +372,24 @@ class Executor:
             return self._scene_plan(entities, data, scene)
         rule = T1_SERVICES.get(service) if isinstance(service, str) else None
         if (rule is None or any(k not in rule or not _bounded(rule[k], v) for k, v in data.items())
-                or any(k not in data for k in REQUIRED_DATA.get(service, ()))):
+                or any(k not in data for k in REQUIRED_DATA.get(service, ()))
+                or {"rgb_color", "color_temp_kelvin"} <= data.keys()):
             raise Refusal("refused", "local_policy")  # Closed per service: no target keys either.
         domain, name = service.split(".", 1)
         if any(e.split(".", 1)[0] != domain for e in entities):
             raise Refusal("refused", "local_policy")
         self._check_entities(entities)
-        if any(self.ports.read_state(e) is None for e in entities):
+        states = [self.ports.read_state(e) for e in entities]
+        if any(state is None for state in states):
             raise Refusal("failed", "not_found")
+        if service == "light.turn_on" and data and not all(supports_light(state, data) for state in states):
+            raise Refusal("refused", "unsupported_entity")
         if service == "media_player.volume_set":
             data = {"volume_level": data["volume_pct"] / 100}
         return [(domain, name, {"entity_id": entities, **data})], entities, None
 
     def _scene_plan(self, entities, data, targets):
-        """S3.3b-3: activate a House in Step scene. Its members (not the scene) are checked like a
+        """S3.3b-3: activate a Iconic Home scene. Its members (not the scene) are checked like a
         tap, recorded in the receipt and observed against the scene's own targets."""
         if targets is None or len(entities) != 1 or data:
             raise Refusal("refused", "unsupported_entity")  # Not a scene this connector wrote.
@@ -368,6 +397,10 @@ class Executor:
         self._check_entities(members)
         if any(self.ports.read_state(e) is None for e in members):
             raise Refusal("failed", "not_found")
+        for member in members:
+            if (member.startswith("light.") and targets[member].get("state") == "on"
+                    and not supports_light(self.ports.read_state(member), targets[member])):
+                raise Refusal("refused", "unsupported_entity")
         checks = [(m, _member_expected(m, targets[m])) for m in members]
         return [("scene", "turn_on", {"entity_id": entities})], members, None, checks
 
@@ -409,16 +442,39 @@ class Executor:
             if "brightness" in plain:  # Undo restores raw brightness.
                 plain["brightness_pct"] = plain.pop("brightness") * 100 / 255
             checks.extend((e, expected(domain, service, plain)) for e in data["entity_id"])
-        after = [self.ports.read_state(e) for e in entities]
         attempts = OBSERVE_ATTEMPTS + int(transition / OBSERVE_EVERY)  # Wait out a transition.
-        for attempt in range(attempts):
+
+        def sample():
+            after = [self.ports.read_state(e) for e in entities]
             states = dict(zip(entities, after))
-            if all(p is not None and states.get(e) is not None and p(states[e]) for e, p in checks):
-                return after, True
-            if attempt + 1 < attempts:
+            return after, all(p is not None and states.get(e) is not None and p(states[e]) for e, p in checks)
+
+        if self.ports.watch_state is None:
+            after, observed = sample()
+            for _ in range(attempts - 1):
+                if observed:
+                    break
                 await (self.ports.sleep or asyncio.sleep)(OBSERVE_EVERY)
-                after = [self.ports.read_state(e) for e in entities]
-        return after, False
+                after, observed = sample()
+            return after, observed
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + (attempts - 1) * OBSERVE_EVERY
+        changed = asyncio.Event()
+        unsubscribe = self.ports.watch_state(entities, changed.set)
+        try:
+            while True:
+                changed.clear()
+                after, observed = sample()
+                remaining = deadline - loop.time()
+                if observed or remaining <= 0:
+                    return after, observed
+                try:
+                    await asyncio.wait_for(changed.wait(), timeout=remaining)
+                except asyncio.TimeoutError:
+                    return sample()
+        finally:
+            unsubscribe()
 
 
 SCENE_SERVICE = "scene.turn_on"
@@ -441,6 +497,8 @@ def _member_expected(entity: str, target: Mapping):
         for key in ("color_temp_kelvin", "percentage"):
             if isinstance(target.get(key), int):
                 data[key] = target[key]
+        if valid_rgb(target.get("rgb_color")):
+            data["rgb_color"] = target["rgb_color"]
     return (expected(domain, service, data) if service else None) or (lambda st: False)
 
 
@@ -471,8 +529,7 @@ def _reversible(service: str, before: list) -> bool:
     if domain in NO_UNDO_DOMAINS or any(b is None for b in before):
         return False
     if domain == "light":
-        return all(b["state"] == "off" or (b["state"] == "on" and (b.get("attributes") or {}).get(
-            "color_mode") in RESTORABLE_COLOR_MODES) for b in before)
+        return all(_restorable_light(b) for b in before)
     if domain == "fan":
         return all(b["state"] in ("on", "off") for b in before)
     if domain == "media_player":
@@ -482,6 +539,17 @@ def _reversible(service: str, before: list) -> bool:
             return all(b["state"] in ("playing", "paused") for b in before)
         return False  # stop, on, off: the earlier state cannot be restored exactly
     return False
+
+
+def _restorable_light(record: Mapping) -> bool:
+    if record["state"] == "off":
+        return True
+    if record["state"] != "on":
+        return False
+    attrs = record.get("attributes") or {}
+    mode = attrs.get("color_mode")
+    return (mode in RESTORABLE_COLOR_MODES
+            or (mode in ("rgb", "hs", "xy") and valid_rgb(attrs.get("rgb_color"))))
 
 
 def _coarse(record: Mapping) -> tuple:
@@ -502,7 +570,9 @@ def _restore_calls(before: Mapping) -> list | None:
         if domain == "light":
             if _number(attrs.get("brightness")):
                 data["brightness"] = int(attrs["brightness"])
-            if _number(attrs.get("color_temp_kelvin")):
+            if attrs.get("color_mode") in ("rgb", "hs", "xy") and valid_rgb(attrs.get("rgb_color")):
+                data["rgb_color"] = list(attrs["rgb_color"])
+            elif _number(attrs.get("color_temp_kelvin")):
                 data["color_temp_kelvin"] = int(attrs["color_temp_kelvin"])
         elif _number(attrs.get("percentage")):
             data["percentage"] = int(attrs["percentage"])

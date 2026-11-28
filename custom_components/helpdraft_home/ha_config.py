@@ -1,5 +1,5 @@
 """Home Assistant side of the config writer (S3.3b): the editor files, validation,
-reload, registry and the House in Step label.
+reload, registry and the Iconic Home label.
 
 Facts from the lab (HA 2026.10.1, components/config/{view,automation,scene}.py):
 - the editor stores automations.yaml / scenes.yaml (lists of objects with
@@ -30,7 +30,7 @@ from .config_writer import ConfigPorts
 
 FILES = {"automation": "automations.yaml", "scene": "scenes.yaml"}
 PLATFORMS = {"automation": "automation", "scene": "homeassistant"}
-LABEL = "House in Step"
+LABEL = "Iconic Home"
 
 
 @callback
@@ -91,7 +91,12 @@ def entity_for(hass: HomeAssistant, kind: str, object_id: str) -> str | None:
 @callback
 def label(hass: HomeAssistant, entity_id: str) -> None:
     labels = lr.async_get(hass)
-    entry = labels.async_get_label_by_name(LABEL) or labels.async_get_label_by_name("HelpDraft")
+    # Preserve existing Home Assistant label IDs across upgrades.
+    entry = (
+        labels.async_get_label_by_name(LABEL)
+        or labels.async_get_label_by_name("House in Step")
+        or labels.async_get_label_by_name("HelpDraft")
+    )
     if entry is None:
         entry = labels.async_create(LABEL, icon="mdi:home-heart")
     entities = er.async_get(hass)
@@ -130,4 +135,6 @@ def make_ports(hass: HomeAssistant, backup_store) -> ConfigPorts:
         label=lambda entity_id: label(hass, entity_id),
         remove_entity=lambda entity_id: remove_entity(hass, entity_id),
         logbook=lambda message, entity_id: ha_bridge.logbook(hass, message, entity_id),
+        automation_state=lambda entity_id: state.state if (state := hass.states.get(entity_id)) is not None
+            and state.state in ("on", "off") else None,
     )

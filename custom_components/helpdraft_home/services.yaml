@@ -1,0 +1,19 @@
+guardian_scan_and_repair:
+  name: Scan and repair LAN & integration health
+  description: >-
+    Checks Home Assistant Repairs, expired integration authorizations, stalled integrations,
+    and unreachable local LAN controller IPs (including Satel Integra TCP port 7094),
+    healing moved /24 LAN addresses with an automatic backup.
+  fields:
+    auto_apply:
+      name: Automatically update moved LAN IP
+      description: Update config entry or satel_integra host when a single /24 match responds.
+      default: true
+      selector:
+        boolean:
+    reload_failed:
+      name: Reload stalled integrations
+      description: Attempt safe reload of integrations stuck in setup_retry or setup_error.
+      default: true
+      selector:
+        boolean:

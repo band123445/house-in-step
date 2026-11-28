@@ -1,7 +1,7 @@
-"""Config, reconfigure (re-pair) and options flows for House in Step.
+"""Config, reconfigure (re-pair) and options flows for Iconic Home.
 
 Pairing with the current P1 server:
-1. ``user``: the House in Step address and the one-time code shown in My Home
+1. ``user``: the Iconic Home address and the one-time code shown in My Home
    (Connection view).
 2. ``scope``: areas and domains to share; security categories stay excluded.
 3. ``security`` (only if requested): explicit opt-in per security category.
@@ -32,8 +32,11 @@ from .pairing_b1 import (
     fingerprint,
 )
 from .const import (
+    ALL_AREAS,
     CONF_AREAS,
     CONF_CONSENT,
+    CONF_DISCOVER_SKIPPED,
+    CONF_REALTIME_PILOT,
     CONF_DOMAINS,
     CONF_INCLUDE_SECURITY,
     CONF_INSTALLATION_ID,
@@ -98,9 +101,10 @@ def _error(fault: Fault) -> str:
 def _scope_schema(hass, defaults: dict) -> vol.Schema:
     areas = [selector.SelectOptionDict(value=area_id, label=name)
              for area_id, name in ha_bridge.area_choices(hass)]
-    areas.append(selector.SelectOptionDict(value=NO_AREA, label="No area"))
+    areas += [selector.SelectOptionDict(value=NO_AREA, label="No area"),
+              selector.SelectOptionDict(value=ALL_AREAS, label="All areas")]
     return vol.Schema({
-        vol.Required(CONF_AREAS, default=defaults.get(CONF_AREAS) or [a["value"] for a in areas]):
+        vol.Required(CONF_AREAS, default=defaults.get(CONF_AREAS) or [ALL_AREAS]):
             selector.SelectSelector(selector.SelectSelectorConfig(
                 options=areas, multiple=True, mode=selector.SelectSelectorMode.LIST,
                 translation_key="areas")),
@@ -347,7 +351,7 @@ class HelpDraftHomeConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._finished = True
                 title = summary["home"] or TITLE
                 return await self._async_finish(
-                    state, title, f"Paired with House in Step through the browser ({title}, "
+                    state, title, f"Paired with Iconic Home through the browser ({title}, "
                     f"{_display_account_label(summary['account'])}); {summary['count']} entities approved, read-only.")
         labels = {c.entity_id: c.name for c in ha_bridge.collect_candidates(self.hass)}
         names = [labels.get(i["entity_id"], i["entity_id"]) for i in pairing.approved["selection"]]
@@ -363,7 +367,7 @@ class HelpDraftHomeConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @callback
     def async_remove(self) -> None:
-        """The flow ended. Stop polling; if House in Step already approved but the
+        """The flow ended. Stop polling; if Iconic Home already approved but the
         local owner closed the flow, withdraw that connection (signed)."""
         if self._poll_task is not None and not self._poll_task.done():
             self._poll_task.cancel()
@@ -451,7 +455,7 @@ class HelpDraftHomeConfigFlow(ConfigFlow, domain=DOMAIN):
                 if not errors:
                     return await self._async_finish(
                         self._client.state, self._claim["home_label"],
-                        f"Paired with House in Step ({self._claim['home_label']}); "
+                        f"Paired with Iconic Home ({self._claim['home_label']}); "
                         f"{len(self._client.state['selection'])} entities selected, read-only. "
                         "Waiting for the confirmation in My Home.")
         state = self._client.state
@@ -477,11 +481,21 @@ class HelpDraftHomeConfigFlow(ConfigFlow, domain=DOMAIN):
         existing = self._reconfigure_entry or self.hass.config_entries.async_entry_for_domain_unique_id(
             DOMAIN, installation_id)
         old_key = existing.data[CONF_STORE_KEY] if existing is not None else None
-        if existing is not None:
-            # Stop the old runtime first so it cannot write over the new pairing.
-            await self.hass.config_entries.async_unload(existing.entry_id)
-        # One store per pairing generation; the previous key is deleted below.
         store_key = f"{STORAGE_KEY_PREFIX}{installation_id}.{state['generation']}"
+        if existing is not None:
+            # Unload flushes the previous generation's completed local configuration writes.
+            await self.hass.config_entries.async_unload(existing.entry_id)
+            if (old_key != store_key and existing.data[CONF_SERVER_URL] == self._server_url
+                    and existing.data[CONF_INSTALLATION_ID] == installation_id):
+                prior = await ha_bridge.make_store(self.hass, old_key).async_load()
+                if (isinstance(prior, dict) and prior.get("server_url") == self._server_url
+                        and prior.get("installation_id") == installation_id
+                        and type(prior.get("generation")) is int
+                        and 0 < prior["generation"] < state["generation"]
+                        and isinstance(prior.get("config_objects"), dict)):
+                    # Keep local ownership and versions. New credentials and consent still apply.
+                    state["config_objects"] = prior["config_objects"]
+        # One store per pairing generation; the previous key is deleted below.
         await ha_bridge.make_store(self.hass, store_key).async_save(ha_bridge.snapshot_of(state))
         if old_key is not None and old_key != store_key:
             await ha_bridge.make_store(self.hass, old_key).async_remove()
@@ -528,7 +542,13 @@ class HelpDraftHomeOptionsFlow(OptionsFlow):
         defaults = self._input or dict(self.config_entry.options)
         return self.async_show_form(step_id="init", errors=errors,
                                     data_schema=_scope_schema(self.hass, defaults).extend(
-                                        _control_schema(defaults)),
+                                        {**_control_schema(defaults),
+                                         vol.Optional(CONF_REALTIME_PILOT,
+                                                      default=defaults.get(CONF_REALTIME_PILOT, False)):
+                                             selector.BooleanSelector(),
+                                         vol.Optional(CONF_DISCOVER_SKIPPED,
+                                                      default=defaults.get(CONF_DISCOVER_SKIPPED, False)):
+                                             selector.BooleanSelector()}),
                                     description_placeholders=self._placeholders())
 
     async def async_step_security(self, user_input: dict[str, Any] | None = None
@@ -552,7 +572,12 @@ class HelpDraftHomeOptionsFlow(OptionsFlow):
             CONF_SECURITY_CATEGORIES: self._input.get(CONF_SECURITY_CATEGORIES) or [],
             CONF_WRITES_ENABLED: bool(self._input.get(CONF_WRITES_ENABLED, False)),
             CONF_MAX_TIER: self._input.get(CONF_MAX_TIER) or "T1"})
-        return self.async_create_entry(data=scope.as_options())
+        options = scope.as_options()
+        if self._input.get(CONF_DISCOVER_SKIPPED) is True:
+            options[CONF_DISCOVER_SKIPPED] = True
+        if self._input.get(CONF_REALTIME_PILOT) is True:
+            options[CONF_REALTIME_PILOT] = True
+        return self.async_create_entry(data=options)
 
     def _placeholders(self) -> dict[str, str]:
         data = getattr(self.config_entry, "runtime_data", None)

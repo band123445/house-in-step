@@ -26,6 +26,7 @@ from typing import Any, Awaitable, Callable, Protocol
 
 from . import protocol as p1
 from . import protocol_v2 as v2
+from .light_settings import RGB_CAPABILITY
 from .const import RETRY_AFTER_MAX, RETRY_AFTER_MIN
 from .protocol import (
     ACTIONS,
@@ -109,7 +110,8 @@ class ConnectorClient:
                  on_change: Callable[[bool], None] | None = None,
                  policy_hash: str | None = None,
                  connector: dict | None = None,
-                 control: Callable[[], dict] | None = None) -> None:
+                 control: Callable[[], dict] | None = None,
+                 manual_priority: Callable[[], Awaitable[dict]] | None = None) -> None:
         self.state = state
         state.setdefault("protocol", PROTOCOL)  # Entries paired before v2 speak P1.
         state.setdefault("security_opt_in", False)
@@ -131,6 +133,9 @@ class ConnectorClient:
         self.control = control  # wire 2.1.1: the live T1 mask for status (None: not sent).
         self.control_refused = False  # The server is not 2.1.1 (no mask until reload).
         self.control_sent: str | None = None  # Mask of the last accepted status (None: none).
+        self.light_settings_sent: list | None = None
+        self.manual_priority = manual_priority
+        self.manual_priority_refused = False
 
     # -- helpers -----------------------------------------------------------
     @property
@@ -197,14 +202,22 @@ class ConnectorClient:
 
     # -- delivery ----------------------------------------------------------
     async def send(self, route: str, payload: dict, *, timeout: float,
-                   last_server_sequence: int | None = None, withdrawal: bool = False) -> dict:
+                   last_server_sequence: int | None = None, withdrawal: bool = False,
+                   persist_pending: Callable[[], Awaitable[None]] | None = None) -> dict:
         if self.stopped and not withdrawal:
             raise Fault("revoked")
         if self.state["pending"] is not None:
             raise Fault("conflict")  # The caller must reconcile the journal first.
         pending = self._build(route, payload, last_server_sequence=last_server_sequence)
         self.state["pending"] = pending
-        self._on_change(False)
+        if persist_pending is not None:
+            try:
+                await persist_pending()
+            except Exception as error:
+                self.drop_pending()
+                raise TransportError from error
+        else:
+            self._on_change(False)
         return await self._deliver(pending, timeout)
 
     async def reconcile(self, *, timeout: float) -> dict | None:
@@ -224,6 +237,7 @@ class ConnectorClient:
 
     def drop_pending(self) -> None:
         self.state["pending"] = None
+        self.state.pop("discovery_selection", None)
         self._on_change(False)
 
     async def _deliver(self, pending: dict, timeout: float) -> dict:
@@ -244,7 +258,11 @@ class ConnectorClient:
             raise
 
     def _accept(self, route: str, body: dict, status: int, reply: bytes) -> dict:
+        discovery = body["payload"].get("discovery")
+        discovery_ack = route == "status" and isinstance(discovery, dict) and "approval_id" in discovery
         if status in NOT_ROUTED_STATUSES:
+            if discovery_ack:
+                raise Fault("dependency_unavailable", http_status=503)
             # Refused in front of the connector (ingress auth, unknown route): not processed.
             self.state["pending"] = None
             self._on_change(False)
@@ -255,7 +273,7 @@ class ConnectorClient:
             decoded = (decode(reply, limit=v2.RESPONSE_LIMIT, depth=v2.RESPONSE_DEPTH) if self.v2
                        else decode(reply, limit=p1.MAX_BODY))
         except Fault:
-            if status in FRONT_LIMIT_STATUSES:
+            if status in FRONT_LIMIT_STATUSES and not discovery_ack:
                 # Ingress body or rate ceiling without an envelope: PHP never ran.
                 self.state["pending"] = None
                 self._on_change(False)
@@ -267,8 +285,12 @@ class ConnectorClient:
             result = self._validate_response(route, decoded, body)
         except Fault as fault:
             if fault.server_issued_at is not None:
-                # Server error envelope: its transaction rolled back, nothing consumed.
+                # An ACK can have committed locally before owner finalization failed.
+                if discovery_ack and fault.code in ("dependency_unavailable", "rollback_conflict",
+                        "home_current_authorization_unavailable", "setup_unavailable", "rate_limited"):
+                    raise
                 self.state["pending"] = None
+                self.state.pop("discovery_selection", None)
                 if fault.code == "sequence_conflict":
                     self._adopt_mark(fault.data["server_sequence"])
                 if fault.code == "revoked":
@@ -277,6 +299,17 @@ class ConnectorClient:
             raise
         if result["server_sequence"] < self.state["server_sequence"]:
             raise Fault("rollback_conflict")
+        if discovery_ack:
+            staged = self.state.get("discovery_selection")
+            if (result.get("receipt") or not isinstance(staged, list)
+                    or v2.selection_hash(staged, self.state["security_opt_in"]) != discovery["selection_hash"]):
+                raise Fault("conflict")  # Keep the signed ACK for exact recovery.
+            self.state["selection"] = staged
+            self.state["selection_revision"] = result["data"]["discovery"]["selection_revision"]
+            self.state["selection_hash"] = discovery["selection_hash"]
+            self.state.pop("discovery_selection")
+            self.control_sent = None
+            self.light_settings_sent = None
         self.state["server_sequence"] = result["server_sequence"]
         self.state["pending"] = None
         if route == "claim":
@@ -287,7 +320,7 @@ class ConnectorClient:
             self.state["pairing_state"] = "locally_confirmed"
             if not result.get("receipt"):
                 self.state["customer_deadline"] = result["data"]["expires_at"]
-        self._on_change(route in ("claim", "confirm"))
+        self._on_change(route in ("claim", "confirm") or discovery_ack)
         return result
 
     def _adopt_mark(self, mark: int) -> None:
@@ -329,10 +362,13 @@ class ConnectorClient:
                                              "consent": True}, timeout=timeout)
         return result["data"]
 
-    async def poll(self, *, timeout: float) -> dict:
-        return await self.send("poll", {"connector_instance_id": self.state["instance_id"],
-                                        "last_operation_id": self.state["last_operation_id"]},
-                               timeout=timeout)
+    async def poll(self, *, timeout: float, offer_live: bool = False,
+                   live: list[list[int | str]] | None = None) -> dict:
+        payload = {"connector_instance_id": self.state["instance_id"],
+                   "last_operation_id": self.state["last_operation_id"]}
+        if offer_live:
+            payload["live"] = live
+        return await self.send("poll", payload, timeout=timeout)
 
     async def inventory(self, operation_id: str, lease_id: str, snapshot: dict, *,
                         timeout: float) -> dict:
@@ -350,25 +386,63 @@ class ConnectorClient:
             return await self.send("status", payload, timeout=timeout,
                                    last_server_sequence=last_server_sequence)
 
+        manual = await self.current_manual_priority()
+
         def send(**extra) -> Awaitable[dict]:
+            if manual is not None and self.manual_priority_available():
+                extra["manual_priority"] = manual
             return self.send("status", dict(payload, connector=self.connector, **extra),
                              timeout=timeout, last_server_sequence=last_server_sequence)
 
-        control = self.current_control()
-        if control is not None:
+        while (control := self.current_control()) is not None:
             try:
                 result = await send(control=control)
                 self.control_sent = control["t1"]
+                self.light_settings_sent = control.get("lights")
                 return result
             except Fault as fault:
                 if fault.code != "payload_invalid" or fault.server_issued_at is None:
                     raise
-            # A 2.1 server before 2.1.1 refuses the key: never send it again until reload,
-            # and only a refusal without it falls back to inventory.read.
-            self.control_refused = True
+            if manual is not None and self._omit_manual_priority_capability():
+                manual = None
+                continue  # Keep T1/light capabilities when an older Hub lacks this report.
+            if "lights" in control and self._omit_rgb_capability():
+                continue  # Keep the live mask when the server predates light settings.
+            self.control_refused = True  # The server predates the mask.
         result = await self._with_capability_fallback(lambda: send())
         self.control_sent = None
+        self.light_settings_sent = None
         return result
+
+    async def report_discovery(self, candidates: list[dict], *, timeout: float) -> dict:
+        payload = {"operation_id": None, "connector_state": "idle", "connector": self.connector,
+                   "discovery": {"candidates": candidates}}
+        control = self.current_control()
+        if control is not None:
+            payload["control"] = control
+        return await self.send("status", payload, timeout=timeout)
+
+    async def sync_guardian(self, guardian_payload: dict, *, timeout: float) -> dict:
+        payload = {"operation_id": None, "connector_state": "idle", "connector": self.connector,
+                   "guardian": guardian_payload}
+        control = self.current_control()
+        if control is not None:
+            payload["control"] = control
+        return await self.send("status", payload, timeout=timeout)
+
+    async def acknowledge_discovery(self, approval_id: str, additions: list[dict], *, timeout: float,
+                                    persist: Callable[[], Awaitable[None]]) -> dict:
+        if self.state["pending"] is not None:
+            raise Fault("conflict")
+        opt_in = self.state["security_opt_in"]
+        staged = v2.selection(self.selected + additions, opt_in)
+        digest = v2.selection_hash(staged, opt_in)
+        self.state["discovery_selection"] = staged
+        return await self.send("status", {"operation_id": None, "connector_state": "idle",
+                                          "connector": self.connector,
+                                          "discovery": {"approval_id": approval_id,
+                                                        "selection_hash": digest}},
+                               timeout=timeout, persist_pending=persist)
 
     def current_control(self) -> dict | None:
         """wire 2.1.1 ``control`` for a status, or None (not capable, refused, unreadable)."""
@@ -377,22 +451,59 @@ class ConnectorClient:
             return None
         try:
             value = self.control()
+            if RGB_CAPABILITY not in self.connector["capabilities"]:
+                value = {key: item for key, item in value.items() if key != "lights"}
             return v2.status_control(value, self.selected, self.state["security_opt_in"])
         except Exception:  # noqa: BLE001 - a hint only: a status is never lost to it
             return None
 
-    async def _with_capability_fallback(self, request: Callable[[], Awaitable[dict]]) -> dict:
-        """2.1: a server without 2.1 refuses the extra capabilities (payload_invalid);
-        retry once reporting only inventory.read. Any other error is the caller's."""
+    def manual_priority_available(self) -> bool:
+        from .managed_execution import CAPABILITY
+        return (self.v2 and self.manual_priority is not None and not self.manual_priority_refused
+                and CAPABILITY in self.connector["capabilities"])
+
+    async def current_manual_priority(self) -> dict | None:
+        if not self.manual_priority_available():
+            return None
+        from .managed_execution import STATUS_SCHEMA, digest, status_valid
         try:
-            return await request()
-        except Fault as fault:
-            if (fault.code != "payload_invalid" or fault.server_issued_at is None or not self.v2
-                    or self.connector["capabilities"] == v2.CAPABILITIES):
-                raise
-        self.connector = dict(self.connector, capabilities=list(v2.CAPABILITIES))
+            return status_valid(await self.manual_priority(), len(self.selected))
+        except Exception:
+            return {"schema": STATUS_SCHEMA, "state": "review_required", "coverage_sha256": digest([]),
+                    "protected_count": 0, "unprotected_count": 0, "holds": []}
+
+    def _omit_manual_priority_capability(self) -> bool:
+        from .managed_execution import CAPABILITY
+        capabilities = self.connector["capabilities"]
+        if CAPABILITY not in capabilities:
+            return False
+        self.connector = dict(self.connector, capabilities=[cap for cap in capabilities if cap != CAPABILITY])
+        self.manual_priority_refused = True
         self.capabilities_refused = True
-        return await request()
+        return True
+
+    def _omit_rgb_capability(self) -> bool:
+        capabilities = self.connector["capabilities"]
+        if RGB_CAPABILITY not in capabilities:
+            return False
+        self.connector = dict(self.connector, capabilities=[cap for cap in capabilities if cap != RGB_CAPABILITY])
+        self.capabilities_refused = True
+        return True
+
+    async def _with_capability_fallback(self, request: Callable[[], Awaitable[dict]]) -> dict:
+        """Retry an older server with progressively fewer optional capabilities."""
+        while True:
+            try:
+                return await request()
+            except Fault as fault:
+                if fault.code != "payload_invalid" or fault.server_issued_at is None or not self.v2:
+                    raise
+                capabilities = self.connector["capabilities"]
+                if capabilities == v2.CAPABILITIES:
+                    raise
+            if not self._omit_manual_priority_capability() and not self._omit_rgb_capability():
+                self.connector = dict(self.connector, capabilities=list(v2.CAPABILITIES))
+                self.capabilities_refused = True
 
     async def receipt(self, receipt: dict, *, timeout: float) -> dict:
         """2.1 ``command.receipt``: the outcome of one leased command."""

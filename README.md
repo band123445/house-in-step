@@ -1,23 +1,40 @@
-# House in Step
+# Iconic Home for Home Assistant (`v0.7.0`)
 
-Smarter automations for Home Assistant.
+Oficjalny pakiet poĹ‚Ä…czeniowy i lokalny Obserwator sieci LAN **Iconic Home** dla **Home Assistant** â€” bez rÄ™cznego kopiowania plikĂłw.
 
-House in Step connects your Home Assistant to **My Home** in your House in Step account. An active account with My Home access is required. The service is currently in pilot.
+---
 
-## Get connected
+## âšˇ Krok 1: Instalacja jednym klikniÄ™ciem (wybierz najwygodniejszÄ… opcjÄ™)
 
-1. [Open the repository in Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=band123445&repository=house-in-step&category=integration) and install **House in Step**. Home Assistant 2026.11 and newer use Marketplace. Earlier versions use HACS when it is installed.
-2. Open the new integration's setup and choose **Sign in with your browser**. Copy the House in Step address from your customer zone and choose which areas and device types to offer.
-3. In House in Step, compare the code, choose the devices to share and confirm. Return to Home Assistant to finish.
+### Opcja A â€” Home Assistant OS (Zalecane, 0 plikĂłw, nie wymaga HACS)
+Kliknij przycisk poniĹĽej, zatwierdĹş dodanie repozytorium w swoim Home Assistant, a nastÄ™pnie kliknij **Zainstaluj** i **Uruchom** przy dodatku **Iconic Home â€” Automatyczny Instalator**:
 
-The connection starts with read access. To allow commands, open the integration options in Home Assistant and turn on **Allow commands from My Home**, then set the control level in My Home. Home Assistant keeps its authentication locally and the integration connects over outbound HTTPS.
+[![Dodaj dodatek Iconic Home do Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fband123445%2Ficonic-home-ha)
 
-## Po polsku
+### Opcja B â€” Przez HACS (1 klik)
+JeĹ›li korzystasz z HACS (np. Home Assistant Docker / Container):
 
-Potrzebujesz aktywnego konta House in Step z dostępem do Mojego domu. Usługa jest obecnie w pilotażu.
+[![OtwĂłrz repozytorium w HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=band123445&repository=iconic-home-ha&category=integration)
 
-1. [Otwórz repozytorium w Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=band123445&repository=house-in-step&category=integration) i zainstaluj **House in Step**. Home Assistant 2026.11 i nowszy używa Marketplace. We wcześniejszych wersjach potrzebujesz HACS.
-2. Otwórz kreator integracji i wybierz **Zaloguj się w przeglądarce**. Skopiuj adres House in Step ze Strefy i wskaż obszary oraz rodzaje urządzeń.
-3. W House in Step porównaj kod, wybierz urządzenia do udostępnienia i potwierdź. Wróć do Home Assistant, żeby dokończyć konfigurację.
+### Opcja C â€” Ekspresowa komenda w zakĹ‚adce Terminal HA (3 sekundy)
+Wklej poniĹĽszÄ… komendÄ™ w dodatku **Terminal** w Home Assistant:
 
-Początkowo House in Step odczytuje wybrane urządzenia. Jeśli chcesz nimi sterować, w opcjach integracji włącz **Zezwalaj na polecenia z Mojego domu** i ustaw zakres sterowania w Strefie. Home Assistant przechowuje dane logowania lokalnie i używa wychodzącego połączenia HTTPS.
+```sh
+curl -fsSL https://raw.githubusercontent.com/band123445/iconic-home-ha/main/install.sh | sh
+```
+
+---
+
+## đź”— Krok 2: Aktywacja parowania w przeglÄ…darce (1 klik)
+
+Po zainstalowaniu i ponownym uruchomieniu Home Assistant kliknij poniĹĽszy przycisk, aby od razu rozpoczÄ…Ä‡ parowanie z kontem **Iconic Home**:
+
+[![Dodaj integracjÄ™ Iconic Home](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=helpdraft_home)
+
+---
+
+## âś¦ Co zapewnia wtyczka Iconic Home v0.7.0?
+- **Parowanie w przeglÄ…darce (Ed25519 B1)** bez generowania i wklejania dĹ‚ugowiecznych tokenĂłw dostÄ™powych.
+- **Iconic Autonomous Observer (Edge LAN):** automatyczne wykrywanie zmienionych adresĂłw IP w sieci lokalnej (ARP/MAC, Satel ETHM-1, eWeLink/Sonoff, Tuya/LocalTuya, Broadlink, Sonos, Shelly, BleBox, WLED, ESPHome, Hue) z automatycznym rollbackiem przy bĹ‚Ä™dzie.
+- **100% prywatnoĹ›ci:** ruch wyĹ‚Ä…cznie wychodzÄ…cy, brak eksportu surowych adresĂłw IP/MAC i sygnaĹ‚Ăłw obecnoĹ›ci, fizyczny wyĹ‚Ä…cznik bezpieczeĹ„stwa.
+- **Automatyczne aktualizacje w tle:** od wersji `v0.6.3+` wtyczka aktualizuje siÄ™ juĹĽ caĹ‚kowicie automatycznie.

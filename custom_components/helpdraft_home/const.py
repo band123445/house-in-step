@@ -1,13 +1,16 @@
-"""Constants for the House in Step integration.
+"""Constants for the Iconic Home integration.
 
 This module must stay importable without Home Assistant so that the protocol,
 policy and runtime modules can be unit tested on their own.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 DOMAIN = "helpdraft_home"
-TITLE = "House in Step"
-INTEGRATION_VERSION = "0.5.5"
+TITLE = "Iconic Home"
+INTEGRATION_VERSION = json.loads(Path(__file__).with_name("manifest.json").read_text(encoding="utf-8"))["version"]
 
 # Config entry data / options keys.
 CONF_SERVER_URL = "server_url"
@@ -25,6 +28,9 @@ MAX_TIERS = ("T1", "T2")  # T3 is never executed.
 
 # Area selector value for entities that are not assigned to any area.
 NO_AREA = "__no_area__"
+ALL_AREAS = "__all_areas__"
+CONF_DISCOVER_SKIPPED = "discover_previously_skipped"
+CONF_REALTIME_PILOT = "realtime_pilot"
 
 STORAGE_VERSION = 1
 STORAGE_KEY_PREFIX = DOMAIN + "."
@@ -58,7 +64,7 @@ SCOPE_DOMAINS = (
     "sensor",
     "binary_sensor",
 )
-DEFAULT_DOMAINS = ("light", "binary_sensor", "sensor")
+DEFAULT_DOMAINS = SCOPE_DOMAINS
 
 # Security-sensitive categories (risk tier T3). They are out of scope unless
 # the customer explicitly opts in, and they are never shared by default.
@@ -109,3 +115,4 @@ ISSUE_SCOPE_REQUIRES_REPAIR = "scope_requires_repair"
 ISSUE_SCOPE_WIDENED = "scope_widened"
 ISSUE_CONNECTION_CONFLICT = "connection_conflict"
 ISSUE_CONSENT_RENEWAL = "consent_renewal_required"
+ISSUE_MANAGED_AUTOMATION_REVIEW = "managed_automation_review"

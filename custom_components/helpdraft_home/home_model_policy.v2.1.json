@@ -6,10 +6,15 @@
     "status": "DRAFT_S3_3A",
     "capabilities": [
         "config.apply",
+        "config.branches",
+        "config.climate_celsius",
+        "config.manual_priority",
         "config.remove",
         "config.rollback",
+        "config.rule_state",
         "control.t1",
-        "inventory.read"
+        "inventory.read",
+        "light.rgb"
     ],
     "required_capabilities": [
         "inventory.read"
@@ -38,6 +43,9 @@
                 "type": "integer",
                 "minimum": 2000,
                 "maximum": 6500
+            },
+            "rgb_color": {
+                "type": "rgb"
             },
             "transition": {
                 "type": "integer",

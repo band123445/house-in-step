@@ -19,7 +19,7 @@ import logging
 import random
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping
+from typing import Any, Awaitable, Callable, Mapping
 
 from . import protocol_v2 as v2
 from .client import ConnectorClient, TransportError
@@ -49,6 +49,7 @@ from .executor import Executor
 from .home_model import HomeView, build_home_model
 from .protocol import Fault, validate_command, validate_snapshot
 from .snapshot import build_snapshot
+from .discovery import REPORT_INTERVAL, additions_for
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,13 +65,14 @@ MAX_POLL_DELAY = 300
 # least 15 minutes; any command or read resets the budget.
 FAST_POLL_BUDGET = 900.0   # s of continuous sub-idle polling without work
 FAST_POLL_COOLDOWN = 60.0  # s at the idle interval after the budget is spent
+LIVE_KEEPALIVE = 10.0
 MASK_CHECK_INTERVAL = 30.0  # wire 2.1.1: how often the live T1 mask is compared (§10b)
 CONFIRMATION_GRACE = 60
 REVOCATION_TEXT = {
     "customer_withdrawal": "sharing was ended in My Home",
     "local_owner_withdrawal": "this integration withdrew the connection",
     "re_paired": "a newer pairing replaced this one",
-    "operator_action": "House in Step support ended it",
+    "operator_action": "Iconic Home support ended it",
 }
 REVOCATION_VARIANTS = {"customer_withdrawal", "re_paired"}
 
@@ -86,6 +88,12 @@ class Hooks:
     logbook: Callable[[str], None]
     persist: Callable[[bool], None]
     read_home_view: Callable[[list[str]], HomeView] | None = None
+    discover: Callable[[], list[dict]] | None = None
+    persist_discovery: Callable[[], Awaitable[None]] | None = None
+    selection_changed: Callable[[], None] | None = None
+    read_live: Callable[[list[dict]], list[list[int | str]]] | None = None
+    guardian_execute: Callable[[dict], Awaitable[dict]] | None = None
+    observer_collect: Callable[[], Awaitable[dict]] | None = None
 
 
 class Terminal(Exception):
@@ -127,6 +135,16 @@ class Runtime:
         self._renewal_since: float | None = None
         self._resynced = False
         self._mask_checked: float | None = None
+        self._discovery_checked: float | None = None
+        self._discovery_supported: bool | None = None
+        self._discovery_empty = False
+        self._guardian_checked: float | None = None
+        self._guardian_supported: bool | None = None
+        self._live_enabled = False
+        self._live_supported = True
+        self._live_last: tuple[float, list] | None = None
+        self._live_idle_sent: float | None = None
+        self._live_changed = asyncio.Event()
         self.executor = executor  # None: every control command is refused (local_policy).
         self._stop = asyncio.Event()
 
@@ -136,6 +154,16 @@ class Runtime:
             self.executor.stop()
         self.client.stop()
         self._stop.set()
+        self._live_changed.set()
+
+    def wake_for_device_change(self) -> None:
+        if self._live_enabled and not self.stopped:
+            self._live_changed.set()
+
+    def wake_for_manual_priority(self) -> None:
+        """Send fresh private hold truth at the next native iteration, without a second writer."""
+        self._mask_checked = None
+        self.wake_for_device_change()
 
     @property
     def stopped(self) -> bool:
@@ -149,12 +177,15 @@ class Runtime:
                     delay = await self.run_once()
                 except Terminal as terminal:
                     self.last_result = terminal.reason
-                    _LOGGER.warning("House in Step connection stopped: %s", terminal.reason)
+                    _LOGGER.warning("Iconic Home connection stopped: %s", terminal.reason)
                     return terminal.reason
-                # Cadence jitter ±10% (never below 1 s for a poll-derived delay, nor
-                # below the backoff's minimum, e.g. Retry-After).
-                await self._wait(delay if delay <= 0 else
-                                 max(MIN_POLL_DELAY, self._floor, delay * self.cadence_jitter()))
+                cadence = delay if delay <= 0 else max(
+                    MIN_POLL_DELAY, self._floor, delay * self.cadence_jitter())
+                sent = self._live_idle_sent
+                if sent is not None and self._live_enabled:
+                    await self._wait_for_live(cadence, sent)
+                else:
+                    await self._wait(cadence)
         finally:
             self.hooks.persist(True)
         return "stopped"
@@ -164,6 +195,17 @@ class Runtime:
             await asyncio.wait_for(self._stop.wait(), timeout=max(0.0, delay))
         except asyncio.TimeoutError:
             pass
+
+    async def _wait_for_live(self, cadence: float, sent: float) -> None:
+        # Time an active, successful poll from its request. Slow responses and
+        # bursts of state changes still leave at least one second between sends.
+        delay = max(0.05, sent + cadence - self.monotonic())
+        try:
+            await asyncio.wait_for(self._live_changed.wait(), timeout=delay)
+        except asyncio.TimeoutError:
+            return
+        if not self.stopped:
+            await self._wait(sent + MIN_POLL_DELAY - self.monotonic())
 
     def _backoff(self, minimum: float = 0.0) -> float:
         self.failures = min(self.failures + 1, 10)
@@ -197,6 +239,7 @@ class Runtime:
 
     # -- one iteration -----------------------------------------------------
     async def run_once(self) -> float:
+        self._live_idle_sent = None
         self._transient_hit = False
         self._floor = 0.0
         try:
@@ -215,7 +258,9 @@ class Runtime:
             self._raise_revoked_issue()
             raise Terminal("revoked")
         relation = self.hooks.scope_relation()
-        self.hooks.set_issue(ISSUE_SCOPE_WIDENED, relation == "widened")
+        self.hooks.set_issue(ISSUE_SCOPE_WIDENED, relation == "widened"
+                             and (self.hooks.discover is None or self._discovery_supported is False
+                                  or not self.client.v2))
         if relation == "narrowed":
             # Local policy is stricter than the paired selection: no entity data
             # leaves; v2 tells My Home once why nothing arrives.
@@ -231,7 +276,10 @@ class Runtime:
             raise Terminal("pairing_not_confirmed")
         try:
             if state["pending"] is not None:
+                revision = state["selection_revision"]
                 await self.client.reconcile(timeout=REQUEST_TIMEOUT)
+                if state["selection_revision"] != revision:
+                    await self._selection_changed()
                 self.failures = 0
                 return POLL_ACTIVE_INTERVAL
             if self.needs_resync:
@@ -249,6 +297,9 @@ class Runtime:
                 await self._report_mask()
                 if state["pending"] is not None:
                     return POLL_ACTIVE_INTERVAL  # Status outcome unknown: reconcile it first.
+                if await self._discover():
+                    return POLL_ACTIVE_INTERVAL
+                await self._sync_guardian()
             return await self._poll()
         except TransportError:
             self.last_result = "offline"
@@ -256,9 +307,127 @@ class Runtime:
         except Fault as fault:
             return self._fault(fault)
 
+    async def _discover(self) -> bool:
+        discover = self.hooks.discover
+        persist = self.hooks.persist_discovery
+        now = self.monotonic()
+        if discover is None or persist is None or self._discovery_supported is False:
+            return False
+        if self._discovery_checked is not None and now - self._discovery_checked < REPORT_INTERVAL:
+            return False
+        self._discovery_checked = now
+        offered = discover()
+        if not offered and self._discovery_empty:
+            return False
+        try:
+            report = await self.client.report_discovery(offered, timeout=REQUEST_TIMEOUT)
+        except Fault as fault:
+            if fault.code in ("payload_invalid", "unsupported_protocol") and fault.server_issued_at:
+                self._discovery_supported = False
+                return False
+            raise
+        if report.get("receipt"):
+            return False
+        if "discovery" not in report["data"]:
+            self._discovery_supported = False
+            return False
+        self._discovery_supported = True
+        self._discovery_empty = not offered
+        approval = report["data"]["discovery"]
+        if approval is None:
+            return False
+        approved = additions_for(approval["entities"], discover())
+        if not approved or self.hooks.scope_relation() == "narrowed":
+            return False
+        try:
+            await self.client.acknowledge_discovery(approval["approval_id"], approved,
+                                                    timeout=REQUEST_TIMEOUT, persist=persist)
+        except Fault as fault:
+            if fault.code in ("conflict", "expired") and self.client.state["pending"] is None:
+                return False  # A foreground command or a changed offer takes priority.
+            raise
+        await self._selection_changed()
+        return True
+
+    async def _sync_guardian(self) -> None:
+        execute = self.hooks.guardian_execute
+        now = self.monotonic()
+        if execute is None or self._guardian_supported is False:
+            return
+        if self._guardian_checked is not None and now - self._guardian_checked < 30.0:
+            return
+        self._guardian_checked = now
+        req_payload: dict[str, Any] = {"ready": True}
+        if self.hooks.observer_collect is not None:
+            try:
+                obs = await self.hooks.observer_collect()
+                if isinstance(obs, dict) and obs:
+                    req_payload["observer"] = obs
+            except Exception:
+                pass
+        try:
+            res = await self.client.sync_guardian(req_payload, timeout=REQUEST_TIMEOUT)
+        except Fault as fault:
+            if fault.code in ("payload_invalid", "unsupported_protocol") and fault.server_issued_at:
+                self._guardian_supported = False
+                return
+            raise
+        if res.get("receipt"):
+            return
+        if "guardian" not in res["data"]:
+            self._guardian_supported = False
+            return
+        self._guardian_supported = True
+        directive = res["data"]["guardian"]
+        if not isinstance(directive, dict) or not isinstance(directive.get("id"), str):
+            return
+        report = await execute(directive)
+        await self.client.sync_guardian({"ack_id": directive["id"], "report": report}, timeout=REQUEST_TIMEOUT)
+
+    async def _selection_changed(self) -> None:
+        if self.hooks.selection_changed is not None:
+            self.hooks.selection_changed()
+        self._mask_checked = None
+        self._discovery_empty = False
+        self._live_last = None
+        if self.hooks.persist_discovery is not None:
+            await self.hooks.persist_discovery()
+
+    async def _poll_with_live(self, sent: float) -> dict:
+        if not self.client.v2 or self.client.state["pairing_state"] != "active" or not self._live_supported:
+            return await self.client.poll(timeout=REQUEST_TIMEOUT)
+        read_live = self.hooks.read_live
+        if read_live is None:
+            return await self.client.poll(timeout=REQUEST_TIMEOUT)
+
+        values = None
+        if self._live_enabled:
+            self._live_changed.clear()
+            current = read_live(self.client.selected)
+            previous = self._live_last
+            if previous is None or current != previous[1] or sent - previous[0] >= LIVE_KEEPALIVE:
+                values = current
+        try:
+            result = await self.client.poll(timeout=REQUEST_TIMEOUT, offer_live=True, live=values)
+        except Fault as fault:
+            if (values is not None or fault.code not in ("payload_invalid", "unsupported_protocol")
+                    or fault.server_issued_at is None):
+                raise
+            self._live_supported = False  # A Hub predating the optional poll field.
+            return await self.client.poll(timeout=REQUEST_TIMEOUT)
+        if not result.get("receipt"):
+            hint = result["data"].get("live")
+            self._live_supported = hint is not None
+            self._live_enabled = hint is True
+            if not self._live_enabled:
+                self._live_last = None
+            elif values is not None:
+                self._live_last = (sent, values)
+        return result
+
     async def _poll(self) -> float:
         sent = self.monotonic()
-        result = await self.client.poll(timeout=REQUEST_TIMEOUT)
+        result = await self._poll_with_live(sent)
         self.failures = 0
         self.local_conflicts = 0
         self.hooks.set_issue(ISSUE_CONSENT_RENEWAL, False)  # Any accepted poll: consent is current.
@@ -278,7 +447,10 @@ class Runtime:
         self._mark_active()
         if data["command"] is None:
             self.last_result = "idle"
-            return self._idle_delay(hint)
+            delay = self._idle_delay(hint)
+            if delay < POLL_IDLE_INTERVAL and hint is not None:
+                self._live_idle_sent = sent
+            return delay
         self._fast_since = None  # Work arrived: the fast-poll budget starts over.
         self._fast_blocked_until = 0.0
         delay = await self._command(result, sent)
@@ -306,14 +478,19 @@ class Runtime:
         return float(max(MIN_POLL_DELAY, hint))
 
     async def _report_mask(self) -> None:
-        """wire 2.1.1: a status when the live T1 mask differs from the one the server
-        has (a tier or scope change, or none accepted yet), checked every 30 s."""
+        """Check T1/lights and send a private manual-priority heartbeat every 30 s.
+
+        The check uses the existing poll loop. Offline/backoff or a slower server
+        cadence may delay it; Hub freshness then becomes unknown, never stale-ready.
+        """
         now = self.monotonic()
         if self._mask_checked is not None and now - self._mask_checked < MASK_CHECK_INTERVAL:
             return
         self._mask_checked = now
         current = self.client.current_control()
-        if current is not None and current["t1"] != self.client.control_sent:
+        if (self.client.manual_priority_available()
+                or current is not None and (current["t1"] != self.client.control_sent
+                                            or current.get("lights") != self.client.light_settings_sent)):
             await self._report(None, "idle")  # Failure: compared again at the next check.
 
     def _mark_active(self) -> None:
@@ -326,7 +503,7 @@ class Runtime:
             self._mask_checked = None
             self.hooks.set_issue(ISSUE_PAIRING_NOT_CONFIRMED, False)
             self.hooks.persist(True)
-            self.hooks.logbook("Connection to House in Step is active; sharing "
+            self.hooks.logbook("Connection to Iconic Home is active; sharing "
                                f"{len(self.client.selected)} selected entities"
                                + ("; commands from My Home are allowed by the local policy."
                                   if self.executor is not None and self.executor.policy.writes_enabled
@@ -342,7 +519,7 @@ class Runtime:
         self.hooks.persist(True)
         self._raise_revoked_issue()
         reason = REVOCATION_TEXT.get(self.client.state.get("revocation_reason") or "")
-        self.hooks.logbook("House in Step ended this connection" + (f" ({reason})" if reason else "")
+        self.hooks.logbook("Iconic Home ended this connection" + (f" ({reason})" if reason else "")
                            + ". Nothing is shared any more.")
         raise Terminal("revoked")
 
@@ -384,7 +561,7 @@ class Runtime:
         try:
             snapshot = self._snapshot(operation_id)
         except Fault:
-            _LOGGER.warning("House in Step could not build a valid inventory snapshot")
+            _LOGGER.warning("Iconic Home could not build a valid inventory snapshot")
             await self._report(operation_id, "conflict")
             self.last_result = "snapshot_invalid"
             return POLL_IDLE_INTERVAL
@@ -412,7 +589,7 @@ class Runtime:
             refusal = self._refusable(data) if fault.code == "payload_invalid" else None
             if refusal is None:
                 raise
-            _LOGGER.warning("House in Step refused a malformed command (%s)", fault.code)
+            _LOGGER.warning("Iconic Home refused a malformed command (%s)", fault.code)
             command, lease = refusal
             core = {"result": "refused", "code": "local_policy", "executed_at": None,
                     "state_before": [], "state_after": []}
