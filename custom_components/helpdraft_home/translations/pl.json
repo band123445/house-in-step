@@ -16,7 +16,7 @@
           "server_url": "Adres Iconic Home"
         },
         "data_description": {
-          "server_url": "Adres, którego używasz dla Iconic Home, np. https://example.helpdraft.com."
+          "server_url": "Adres, którego używasz dla Iconic Home, np. example.helpdraft.com (HTTPS)."
         }
       },
       "code": {
@@ -27,7 +27,7 @@
           "pairing_code": "Jednorazowy kod parowania"
         },
         "data_description": {
-          "server_url": "Adres, którego używasz dla Iconic Home, np. https://example.helpdraft.com.",
+          "server_url": "Adres, którego używasz dla Iconic Home, np. example.helpdraft.com (HTTPS).",
           "pairing_code": "26 znaków, pokazany jeden raz w Mój dom. Wygasa po 10 minutach."
         }
       },
@@ -75,7 +75,7 @@
       }
     },
     "error": {
-      "invalid_url": "Wpisz adres https bez ścieżki, np. https://example.helpdraft.com.",
+      "invalid_url": "Wpisz adres https bez ścieżki, np. example.helpdraft.com.",
       "invalid_code": "Kod musi mieć 26 znaków z Mój dom. Sprawdź, czy nie ma literówek.",
       "no_areas": "Wybierz co najmniej jeden obszar.",
       "security_ack_required": "Potwierdź, że rozumiesz, co oznacza dodanie urządzeń bezpieczeństwa.",
@@ -114,8 +114,8 @@
           "include_security": "Wybierz także urządzenia bezpieczeństwa",
           "writes_enabled": "Zezwalaj na polecenia z Mojego domu",
           "max_tier": "Najwyższy poziom ryzyka, na którym Iconic Home może działać",
-        "realtime_pilot": "Szybkie sterowanie w pilocie",
-        "discover_previously_skipped": "Pokaż ponownie pominięte urządzenia"
+          "realtime_pilot": "Szybkie sterowanie w pilocie",
+          "discover_previously_skipped": "Pokaż ponownie pominięte urządzenia"
         },
         "data_description": {
           "writes_enabled": "Domyślnie wyłączone. Po włączeniu Mój dom może włączać i wyłączać światła, wentylatory, odtwarzacze i odkurzacze z udostępnionego wyboru oraz zapisywać automatyzacje i sceny zatwierdzone w Moim domu (z etykietą Iconic Home; Twoje własne automatyzacje nigdy nie są zmieniane). Home Assistant sprawdza tu każde polecenie ponownie i zapisuje je w dzienniku. Zamki, alarmy, bramy i drzwi garażowe nigdy nie są sterowane.",
@@ -137,11 +137,6 @@
     }
   },
   "selector": {
-    "areas": {
-      "options": {
-        "__no_area__": "Bez obszaru"
-      }
-    },
     "domains": {
       "options": {
         "light": "Światła",
@@ -169,8 +164,8 @@
     },
     "max_tier": {
       "options": {
-        "T1": "Podstawowy: światła, wentylatory, multimedia, odkurzacze",
-        "T2": "Komfort: także zatwierdzone automatyzacje"
+        "t1": "Podstawowy: światła, wentylatory, multimedia, odkurzacze",
+        "t2": "Komfort: także zatwierdzone automatyzacje"
       }
     }
   },

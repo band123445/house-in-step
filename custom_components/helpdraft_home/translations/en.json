@@ -16,7 +16,7 @@
           "server_url": "Iconic Home address"
         },
         "data_description": {
-          "server_url": "The address you use for Iconic Home, for example https://example.helpdraft.com."
+          "server_url": "The address you use for Iconic Home, for example example.helpdraft.com (HTTPS)."
         }
       },
       "code": {
@@ -27,7 +27,7 @@
           "pairing_code": "One-time pairing code"
         },
         "data_description": {
-          "server_url": "The address you use for Iconic Home, for example https://example.helpdraft.com.",
+          "server_url": "The address you use for Iconic Home, for example example.helpdraft.com (HTTPS).",
           "pairing_code": "26 characters, shown once in My Home. It expires after 10 minutes."
         }
       },
@@ -75,7 +75,7 @@
       }
     },
     "error": {
-      "invalid_url": "Enter an https address without a path, for example https://example.helpdraft.com.",
+      "invalid_url": "Enter an https address without a path, for example example.helpdraft.com.",
       "invalid_code": "The code must have 26 characters from My Home. Check for typos.",
       "no_areas": "Choose at least one area.",
       "security_ack_required": "Confirm that you understand what including security devices means.",
@@ -114,8 +114,8 @@
           "include_security": "Also choose security devices",
           "writes_enabled": "Allow commands from My Home",
           "max_tier": "Highest risk level Iconic Home may act on",
-        "realtime_pilot": "Pilot realtime controls",
-        "discover_previously_skipped": "Review previously skipped devices"
+          "realtime_pilot": "Pilot realtime controls",
+          "discover_previously_skipped": "Review previously skipped devices"
         },
         "data_description": {
           "writes_enabled": "Off by default. When on, My Home may turn lights, fans, media players and vacuums in the shared selection on or off, and save automations and scenes you approve in My Home (marked with the Iconic Home label; your own automations are never changed). Home Assistant checks every command again here and records it in the logbook. Locks, alarms, gates and garage doors are never controlled.",
@@ -137,11 +137,6 @@
     }
   },
   "selector": {
-    "areas": {
-      "options": {
-        "__no_area__": "No area"
-      }
-    },
     "domains": {
       "options": {
         "light": "Lights",
@@ -169,8 +164,8 @@
     },
     "max_tier": {
       "options": {
-        "T1": "Basic: lights, fans, media, vacuums",
-        "T2": "Comfort: also approved automations"
+        "t1": "Basic: lights, fans, media, vacuums",
+        "t2": "Comfort: also approved automations"
       }
     }
   },

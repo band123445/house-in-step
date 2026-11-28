@@ -16,7 +16,7 @@
           "server_url": "Iconic Home-Adresse"
         },
         "data_description": {
-          "server_url": "Die Adresse Ihres Iconic Home-Dienstes, z. B. https://example.helpdraft.com."
+          "server_url": "Die Adresse Ihres Iconic Home-Dienstes, z. B. example.helpdraft.com (HTTPS)."
         }
       },
       "code": {
@@ -27,7 +27,7 @@
           "pairing_code": "Einmaliger Kopplungscode"
         },
         "data_description": {
-          "server_url": "Die Adresse Ihres Iconic Home-Dienstes, z. B. https://example.helpdraft.com.",
+          "server_url": "Die Adresse Ihres Iconic Home-Dienstes, z. B. example.helpdraft.com (HTTPS).",
           "pairing_code": "26 Zeichen, einmalig in Mein Zuhause angezeigt. Läuft nach 10 Minuten ab."
         }
       },
@@ -75,7 +75,7 @@
       }
     },
     "error": {
-      "invalid_url": "Geben Sie eine https-Adresse ohne Pfad ein, z. B. https://example.helpdraft.com.",
+      "invalid_url": "Geben Sie eine https-Adresse ohne Pfad ein, z. B. example.helpdraft.com.",
       "invalid_code": "Der Code aus Mein Zuhause muss 26 Zeichen lang sein. Prüfen Sie auf Tippfehler.",
       "no_areas": "Wählen Sie mindestens einen Bereich aus.",
       "security_ack_required": "Bestätigen Sie, dass Sie verstehen, was das Einbeziehen von Sicherheitsgeräten bedeutet.",
@@ -137,11 +137,6 @@
     }
   },
   "selector": {
-    "areas": {
-      "options": {
-        "__no_area__": "Ohne Bereich"
-      }
-    },
     "domains": {
       "options": {
         "light": "Beleuchtung",
@@ -169,8 +164,8 @@
     },
     "max_tier": {
       "options": {
-        "T1": "Basis: Lichter, Ventilatoren, Medien, Saugroboter",
-        "T2": "Komfort: zusätzlich freigegebene Automationen"
+        "t1": "Basis: Lichter, Ventilatoren, Medien, Saugroboter",
+        "t2": "Komfort: zusätzlich freigegebene Automationen"
       }
     }
   },

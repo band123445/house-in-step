@@ -16,7 +16,7 @@
           "server_url": "Dirección de Iconic Home"
         },
         "data_description": {
-          "server_url": "La dirección que utiliza para Iconic Home, por ejemplo https://example.helpdraft.com."
+          "server_url": "La dirección que utiliza para Iconic Home, por ejemplo example.helpdraft.com (HTTPS)."
         }
       },
       "code": {
@@ -27,7 +27,7 @@
           "pairing_code": "Código de vinculación de un solo uso"
         },
         "data_description": {
-          "server_url": "La dirección que utiliza para Iconic Home, por ejemplo https://example.helpdraft.com.",
+          "server_url": "La dirección que utiliza para Iconic Home, por ejemplo example.helpdraft.com (HTTPS).",
           "pairing_code": "26 caracteres, mostrados una sola vez en Mi Hogar. Caduca a los 10 minutos."
         }
       },
@@ -75,7 +75,7 @@
       }
     },
     "error": {
-      "invalid_url": "Introduzca una dirección https sin ruta, por ejemplo https://example.helpdraft.com.",
+      "invalid_url": "Introduzca una dirección https sin ruta, por ejemplo example.helpdraft.com.",
       "invalid_code": "El código de Mi Hogar debe tener 26 caracteres. Compruebe si hay errores.",
       "no_areas": "Elija al menos un área.",
       "security_ack_required": "Confirme que comprende lo que implica incluir dispositivos de seguridad.",
@@ -137,11 +137,6 @@
     }
   },
   "selector": {
-    "areas": {
-      "options": {
-        "__no_area__": "Sin área"
-      }
-    },
     "domains": {
       "options": {
         "light": "Luces",
@@ -169,8 +164,8 @@
     },
     "max_tier": {
       "options": {
-        "T1": "Básico: luces, ventiladores, multimedia, aspiradores",
-        "T2": "Confort: incluye automatizaciones aprobadas"
+        "t1": "Básico: luces, ventiladores, multimedia, aspiradores",
+        "t2": "Confort: incluye automatizaciones aprobadas"
       }
     }
   },
