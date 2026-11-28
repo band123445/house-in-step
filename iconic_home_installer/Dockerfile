@@ -1,8 +1,7 @@
 ARG BUILD_FROM
 FROM $BUILD_FROM
 
-WORKDIR /opt/iconic_installer
-COPY bundle.json /opt/iconic_installer/bundle.json
-COPY run.py /opt/iconic_installer/run.py
+COPY run.sh /run.sh
+RUN chmod a+x /run.sh
 
-CMD [ "python3", "/opt/iconic_installer/run.py" ]
+CMD [ "/run.sh" ]

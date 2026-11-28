@@ -1,0 +1,219 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conectar con Iconic Home",
+        "description": "Elija cómo vincular este Home Assistant con Mi Hogar. El estado de los dispositivos solo se comparte después de aprobar la conexión.",
+        "menu_options": {
+          "browser": "Iniciar sesión en el navegador (recomendado)",
+          "code": "Introducir un código de vinculación de Mi Hogar"
+        }
+      },
+      "browser": {
+        "title": "Iniciar sesión en el navegador",
+        "description": "Introduzca su dirección de Iconic Home. A continuación elegirá qué puede leer Iconic Home. Para revisar esa selección, la lista de dispositivos (nombres y áreas), el nombre de esta ubicación de Home Assistant y su versión se envían a Iconic Home antes de su aprobación; sin aprobación, Iconic Home los elimina aproximadamente un día después de que caduque la solicitud. El estado de los dispositivos solo se comparte tras aprobarlo en la página de Iconic Home que se abre.",
+        "data": {
+          "server_url": "Dirección de Iconic Home"
+        },
+        "data_description": {
+          "server_url": "La dirección que utiliza para Iconic Home, por ejemplo https://example.helpdraft.com."
+        }
+      },
+      "code": {
+        "title": "Conectar con Iconic Home",
+        "description": "Abra Mi Hogar en Iconic Home, vaya a Conexión y cree un código de vinculación de un solo uso. Introduzca aquí su dirección de Iconic Home y ese código. No se comparte nada hasta que confirme en las siguientes pantallas y en Mi Hogar.",
+        "data": {
+          "server_url": "Dirección de Iconic Home",
+          "pairing_code": "Código de vinculación de un solo uso"
+        },
+        "data_description": {
+          "server_url": "La dirección que utiliza para Iconic Home, por ejemplo https://example.helpdraft.com.",
+          "pairing_code": "26 caracteres, mostrados una sola vez en Mi Hogar. Caduca a los 10 minutos."
+        }
+      },
+      "reconfigure": {
+        "title": "Vincular de nuevo",
+        "description": "Cree un nuevo código de vinculación para este hogar en Mi Hogar ({server}) e introdúzcalo aquí. Se generará una nueva clave local y la anterior dejará de funcionar.",
+        "data": {
+          "pairing_code": "Código de vinculación de un solo uso"
+        }
+      },
+      "scope": {
+        "title": "Elegir qué puede leer Iconic Home",
+        "description": "Seleccione las áreas y tipos de dispositivos que Iconic Home puede leer. Cerraduras, alarmas, puertas de garaje, portones, válvulas y sirenas quedan excluidos salvo que los incluya expresamente. Iconic Home solo lee en este paso. Se comparten hasta {max} entidades junto con sus áreas, plantas, etiquetas, marca y modelo.",
+        "data": {
+          "areas": "Áreas",
+          "domains": "Tipos de dispositivos",
+          "include_security": "Elegir también dispositivos de seguridad"
+        }
+      },
+      "security": {
+        "title": "Dispositivos de seguridad",
+        "description": "Los dispositivos de seguridad controlan el acceso a su hogar. Incluya una categoría solo si desea que Iconic Home lea su estado. Iconic Home nunca controla estos dispositivos.",
+        "data": {
+          "security_categories": "Categorías de seguridad a incluir",
+          "consent": "Entiendo que Iconic Home podrá leer el estado de estos dispositivos"
+        }
+      },
+      "confirm": {
+        "title": "Confirmar la conexión",
+        "description": "Iconic Home en {server} respondió:\n\n- Cuenta: {account}\n- Marca: {brand}\n- Hogar: {home}\n- Entidades a compartir (solo lectura): {count}\n- Ejemplos: {preview}\n- Clave local: {key}…\n\nLa clave privada permanece en este Home Assistant. Después de confirmar aquí, confirme también el uso compartido en Mi Hogar.",
+        "data": {
+          "consent": "Compartir las entidades indicadas con Iconic Home en modo de solo lectura"
+        }
+      },
+      "authorize": {
+        "title": "Aprobar en Iconic Home",
+        "description": "Se abrirá una página de Iconic Home en una ventana nueva. Inicie sesión y apruebe allí la conexión.\n\n- Código: **{code}**\n- Clave: {fingerprint}\n- Iconic Home: {server}\n\nApruebe únicamente si la página muestra el mismo código y la misma clave, y solo si acaba de iniciar este proceso aquí. Esta ventana continuará automáticamente."
+      },
+      "browser_finish": {
+        "title": "Comprobar antes de finalizar",
+        "description": "Iconic Home aprobó esta conexión:\n\n- Cuenta: {account}\n- Hogar: {home}\n- Entidades compartidas en solo lectura: {count} ({preview})\n- Clave local: {fingerprint}\n\nFinalice únicamente si esta es su cuenta de Iconic Home y su hogar. En caso contrario, cierre este diálogo: la conexión se cancelará y no se compartirá nada.",
+        "data": {
+          "consent": "Esta es mi cuenta de Iconic Home y mi hogar"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Introduzca una dirección https sin ruta, por ejemplo https://example.helpdraft.com.",
+      "invalid_code": "El código de Mi Hogar debe tener 26 caracteres. Compruebe si hay errores.",
+      "no_areas": "Elija al menos un área.",
+      "security_ack_required": "Confirme que comprende lo que implica incluir dispositivos de seguridad.",
+      "consent_required": "Confirme para continuar o cierre este diálogo para cancelar.",
+      "cannot_connect": "No se pudo conectar con Iconic Home. Compruebe la dirección y su conexión a Internet.",
+      "invalid_or_used_code": "Iconic Home no aceptó este código. Cree un código nuevo en Mi Hogar.",
+      "code_expired": "Este código ha caducado. Cree un código nuevo en Mi Hogar.",
+      "code_needs_new": "Esta vinculación no puede continuar. Cree un código nuevo en Mi Hogar y empiece de nuevo.",
+      "rate_limited": "Demasiados intentos. Espere unos minutos e inténtelo de nuevo.",
+      "unsupported_entity": "Iconic Home aún no admite una de las entidades seleccionadas.",
+      "too_many_entities": "Coinciden más de {max} entidades. Elija menos áreas o tipos de dispositivos.",
+      "no_entities": "Ninguna entidad compatible coincide con esta selección. Elija más áreas o tipos de dispositivos.",
+      "server_unavailable": "Iconic Home no está disponible temporalmente. Inténtelo más tarde.",
+      "endpoint_unavailable": "Esta dirección no acepta conexiones de Home Assistant. Compruebe la dirección de Iconic Home.",
+      "unknown": "Algo salió mal. No se compartió nada. Inténtelo de nuevo.",
+      "browser_unavailable": "Esta dirección de Iconic Home aún no ofrece inicio de sesión en el navegador. Utilice un código de vinculación.",
+      "ha_version_unsupported": "Iconic Home aún no es compatible con esta versión de Home Assistant.",
+      "browser_start_failed": "Iconic Home no aceptó la solicitud de inicio de sesión. Inténtelo de nuevo o vincule con un código."
+    },
+    "abort": {
+      "repaired": "Vinculado de nuevo. Confirme el uso compartido en Mi Hogar para reanudar.",
+      "different_home": "Este código pertenece a otro hogar. Añádalo como una nueva entrada de Iconic Home.",
+      "browser_denied": "La conexión fue rechazada en Iconic Home. No se comparte nada.",
+      "browser_expired": "La aprobación no se completó a tiempo. Empiece de nuevo para obtener un nuevo código.",
+      "browser_failed": "No se pudo completar la aprobación. No se comparte nada. Empiece de nuevo o vincule con un código."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Qué puede leer y hacer Iconic Home",
+        "description": "Entidades compartidas: {paired}. Aptas con estos ajustes: {current} (máximo {max}). Revise los nuevos dispositivos detectados en Mi Hogar. Si excluye entidades ya compartidas, restaure los ajustes anteriores o vincule de nuevo.",
+        "data": {
+          "areas": "Áreas",
+          "domains": "Tipos de dispositivos",
+          "include_security": "Elegir también dispositivos de seguridad",
+          "writes_enabled": "Permitir comandos desde Mi Hogar",
+          "max_tier": "Nivel máximo de actuación permitido para Iconic Home",
+          "realtime_pilot": "Controles en tiempo real (piloto)",
+          "discover_previously_skipped": "Revisar dispositivos omitidos anteriormente"
+        },
+        "data_description": {
+          "writes_enabled": "Desactivado de forma predeterminada. Cuando está activo, Mi Hogar puede encender o apagar luces, ventiladores, reproductores multimedia y aspiradores incluidos, así como guardar automatizaciones y escenas aprobadas (etiquetadas como Iconic Home; sus propias automatizaciones nunca se modifican). Cerraduras, alarmas, portones y puertas de garaje nunca se controlan.",
+          "max_tier": "Básico limita las acciones a luces, ventiladores, multimedia y aspiradores. Confort permite además automatizaciones aprobadas para climatización, persianas e interruptores."
+        }
+      },
+      "security": {
+        "title": "Dispositivos de seguridad",
+        "description": "Los dispositivos de seguridad controlan el acceso a su hogar. Incluya una categoría solo si desea que Iconic Home lea su estado. Iconic Home nunca controla estos dispositivos.",
+        "data": {
+          "security_categories": "Categorías de seguridad a incluir",
+          "consent": "Entiendo que Iconic Home podrá leer el estado de estos dispositivos"
+        }
+      }
+    },
+    "error": {
+      "no_areas": "Elija al menos un área.",
+      "security_ack_required": "Confirme que comprende lo que implica incluir dispositivos de seguridad."
+    }
+  },
+  "selector": {
+    "areas": {
+      "options": {
+        "__no_area__": "Sin área"
+      }
+    },
+    "domains": {
+      "options": {
+        "light": "Luces",
+        "switch": "Interruptores",
+        "climate": "Climatización y calefacción",
+        "cover": "Persianas y estores",
+        "fan": "Ventiladores",
+        "media_player": "Reproductores multimedia",
+        "humidifier": "Humidificadores",
+        "water_heater": "Calentadores de agua",
+        "vacuum": "Aspiradores",
+        "sensor": "Sensores",
+        "binary_sensor": "Sensores binarios (movimiento, puertas, ventanas)"
+      }
+    },
+    "security_categories": {
+      "options": {
+        "lock": "Cerraduras",
+        "alarm_control_panel": "Paneles de alarma",
+        "garage_door": "Puertas de garaje",
+        "gate": "Portones",
+        "valve": "Válvulas",
+        "siren": "Sirenas"
+      }
+    },
+    "max_tier": {
+      "options": {
+        "T1": "Básico: luces, ventiladores, multimedia, aspiradores",
+        "T2": "Confort: incluye automatizaciones aprobadas"
+      }
+    }
+  },
+  "issues": {
+    "managed_automation_review": {
+      "title": "Revise sus automatizaciones de Iconic Home",
+      "description": "Es posible que una automatización gestionada para {title} se haya modificado, desactivado o eliminado. Abra Ajustes → Automatizaciones y escenas en Home Assistant y revise sus reglas de Iconic Home."
+    },
+    "pairing_not_confirmed": {
+      "title": "No se confirmó la vinculación con Iconic Home",
+      "description": "{title} se vinculó aquí, pero el uso compartido no se confirmó a tiempo en Mi Hogar. No se comparte nada. Cree un código nuevo en Mi Hogar y use Reconfigurar."
+    },
+    "connection_revoked": {
+      "title": "Iconic Home finalizó la conexión",
+      "description": "Iconic Home finalizó la conexión para {title}. Ya no se comparte nada. Para volver a conectar, cree un código nuevo en Mi Hogar y use Reconfigurar."
+    },
+    "connection_revoked_re_paired": {
+      "title": "Conexión de Iconic Home reemplazada",
+      "description": "Una vinculación más reciente reemplazó la conexión para {title}. Esta entrada ya no comparte datos. Elimínela o use Reconfigurar con un código nuevo."
+    },
+    "connection_revoked_customer_withdrawal": {
+      "title": "Uso compartido finalizado en Mi Hogar",
+      "description": "El uso compartido para {title} se detuvo en Mi Hogar. Para volver a conectar, cree un código nuevo en Mi Hogar y use Reconfigurar."
+    },
+    "ha_version_unsupported": {
+      "title": "Iconic Home aún no es compatible con esta versión de Home Assistant",
+      "description": "Iconic Home rechazó la lista de dispositivos de {title} porque esta versión de Home Assistant aún no ha superado las comprobaciones de compatibilidad."
+    },
+    "scope_requires_repair": {
+      "title": "El uso compartido con Iconic Home está en pausa",
+      "description": "Las opciones de {title} excluyen dispositivos vinculados con Iconic Home, por lo que no se envían datos. Use Reconfigurar o restaure las opciones anteriores."
+    },
+    "scope_widened": {
+      "title": "Los nuevos dispositivos aún no se comparten",
+      "description": "Las opciones de {title} incluyen dispositivos que no formaban parte de la vinculación. Use Reconfigurar para compartirlos."
+    },
+    "connection_conflict": {
+      "title": "La conexión con Iconic Home requiere atención",
+      "description": "La conexión de {title} perdió la sincronización con Iconic Home y se detuvo. Cree un código nuevo en Mi Hogar y use Reconfigurar."
+    },
+    "consent_renewal_required": {
+      "title": "Renovar el uso compartido en Iconic Home",
+      "description": "Las condiciones del servicio Iconic Home para {title} han cambiado; no se leerá ni compartirá nada hasta que renueve el permiso en Mi Hogar: {url}."
+    }
+  }
+}

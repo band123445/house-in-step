@@ -1,7 +1,7 @@
-name: "Iconic Home â€” Automatyczny Instalator"
-description: "Automatycznie instaluje i aktualizuje integracjÄ™ Iconic Home (v0.7.0+) w Home Assistant bez rÄ™cznego kopiowania plikĂłw."
+name: "Iconic Home Bridge Installer"
+description: "Automatically installs and updates the Iconic Home integration and LAN Observer in Home Assistant."
 url: "https://github.com/band123445/iconic-home-ha"
-version: "0.7.0"
+version: "0.7.1"
 slug: "iconic_home_installer"
 init: false
 arch:

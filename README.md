@@ -1,23 +1,28 @@
-# Iconic Home for Home Assistant (`v0.7.0`)
+# Iconic Home for Home Assistant (`v0.7.1`)
 
-Oficjalny pakiet poĹ‚Ä…czeniowy i lokalny Obserwator sieci LAN **Iconic Home** dla **Home Assistant** â€” bez rÄ™cznego kopiowania plikĂłw.
+**Beyond smart living.** Official Home Assistant integration, 1-click HAOS installer add-on, and local **Autonomous LAN Observer** for **Iconic Home**.
 
 ---
 
-## âšˇ Krok 1: Instalacja jednym klikniÄ™ciem (wybierz najwygodniejszÄ… opcjÄ™)
+## Step 1: 1-Click Installation
 
-### Opcja A â€” Home Assistant OS (Zalecane, 0 plikĂłw, nie wymaga HACS)
-Kliknij przycisk poniĹĽej, zatwierdĹş dodanie repozytorium w swoim Home Assistant, a nastÄ™pnie kliknij **Zainstaluj** i **Uruchom** przy dodatku **Iconic Home â€” Automatyczny Instalator**:
+Choose whichever method best fits your Home Assistant setup:
 
-[![Dodaj dodatek Iconic Home do Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fband123445%2Ficonic-home-ha)
+### Option A - Home Assistant OS Add-on (Recommended, zero files, no HACS required)
 
-### Opcja B â€” Przez HACS (1 klik)
-JeĹ›li korzystasz z HACS (np. Home Assistant Docker / Container):
+Click the button below to add this repository to your Home Assistant Add-on Store, then click **Install** and **Start** on **Iconic Home Bridge Installer**:
 
-[![OtwĂłrz repozytorium w HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=band123445&repository=iconic-home-ha&category=integration)
+[![Add Iconic Home Add-on Repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fband123445%2Ficonic-home-ha)
 
-### Opcja C â€” Ekspresowa komenda w zakĹ‚adce Terminal HA (3 sekundy)
-Wklej poniĹĽszÄ… komendÄ™ w dodatku **Terminal** w Home Assistant:
+### Option B - HACS / Home Assistant Marketplace
+
+If you use HACS or Home Assistant Container / Core:
+
+[![Open repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=band123445&repository=iconic-home-ha&category=integration)
+
+### Option C - Quick POSIX Terminal Command (3 seconds)
+
+Paste the following command into the Home Assistant **Terminal** add-on or SSH shell:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/band123445/iconic-home-ha/main/install.sh | sh
@@ -25,16 +30,18 @@ curl -fsSL https://raw.githubusercontent.com/band123445/iconic-home-ha/main/inst
 
 ---
 
-## đź”— Krok 2: Aktywacja parowania w przeglÄ…darce (1 klik)
+## Step 2: Pair in Your Browser
 
-Po zainstalowaniu i ponownym uruchomieniu Home Assistant kliknij poniĹĽszy przycisk, aby od razu rozpoczÄ…Ä‡ parowanie z kontem **Iconic Home**:
+Once installed and Home Assistant has restarted, launch the Iconic Home setup flow and select **Sign in with your browser**:
 
-[![Dodaj integracjÄ™ Iconic Home](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=helpdraft_home)
+[![Start Iconic Home Config Flow](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=helpdraft_home)
 
 ---
 
-## âś¦ Co zapewnia wtyczka Iconic Home v0.7.0?
-- **Parowanie w przeglÄ…darce (Ed25519 B1)** bez generowania i wklejania dĹ‚ugowiecznych tokenĂłw dostÄ™powych.
-- **Iconic Autonomous Observer (Edge LAN):** automatyczne wykrywanie zmienionych adresĂłw IP w sieci lokalnej (ARP/MAC, Satel ETHM-1, eWeLink/Sonoff, Tuya/LocalTuya, Broadlink, Sonos, Shelly, BleBox, WLED, ESPHome, Hue) z automatycznym rollbackiem przy bĹ‚Ä™dzie.
-- **100% prywatnoĹ›ci:** ruch wyĹ‚Ä…cznie wychodzÄ…cy, brak eksportu surowych adresĂłw IP/MAC i sygnaĹ‚Ăłw obecnoĹ›ci, fizyczny wyĹ‚Ä…cznik bezpieczeĹ„stwa.
-- **Automatyczne aktualizacje w tle:** od wersji `v0.6.3+` wtyczka aktualizuje siÄ™ juĹĽ caĹ‚kowicie automatycznie.
+## Key Capabilities (`v0.7.1`)
+
+- **Browser Pairing (Ed25519):** Pair without creating or pasting long-lived Home Assistant access tokens. The private key never leaves your Home Assistant instance.
+- **Autonomous LAN Observer:** Locally detects and heals changed DHCP IP addresses across common smart-home bridges and devices (ARP/MAC neighborhood, Satel ETHM-1, Sonoff/eWeLink LAN, Tuya/LocalTuya, Broadlink, Sonos, Shelly, BleBox, WLED, ESPHome, Philips Hue) with automatic rollback on failure.
+- **Manual Priority Protection:** Respects physical wall-switch and manual changes in Home Assistant by pausing overlapping managed automations for your approved duration.
+- **Multi-Language Support:** Built-in Home Assistant UI translations for **English (`en`)**, **Polish (`pl`)**, **German (`de`)**, **French (`fr`)**, and **Spanish (`es`)**.
+- **Privacy by Design:** Outbound-only HTTPS connection; raw local IPv4 and MAC addresses remain strictly on your Home Assistant hardware.
